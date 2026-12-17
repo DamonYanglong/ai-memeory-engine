@@ -11,6 +11,7 @@
  */
 
 import type { MemoryEntry, MemoryRegistry, MemoryType } from "../types/memory.js";
+import { SCOPE_LABELS } from "../types/memory.js";
 import { FileManager } from "./file-manager.js";
 import { IndexManager } from "./index-manager.js";
 
@@ -58,6 +59,7 @@ export class Rebuilder {
         entries.push({
           filePath,
           type: content.type,
+          scope: content.scope ?? old?.scope,
           summary: content.title,
           keywords: content.keywords ?? old?.keywords ?? [filePath],
           // 旧条目保留原时间戳与命中统计；新条目取文件内记录的时间
@@ -83,29 +85,43 @@ export class Rebuilder {
     // ─── 重建 MEMORY.md ───
     const parsed = await this.indexManager.parseIndex();
     const indexedPaths = new Set<string>();
-    for (const [, h2] of parsed.sections) {
+    const byPath = new Map(entries.map((entry) => [entry.filePath, entry]));
+    const stale = new Set<string>();
+    for (const [heading, h2] of parsed.sections) {
       for (const [, items] of h2) {
         for (const item of items) {
-          if (item.filePath) indexedPaths.add(item.filePath);
+          if (!item.filePath) continue;
+          indexedPaths.add(item.filePath);
+          const entry = byPath.get(item.filePath);
+          // 未定归属的旧文件保留原有人工分类与摘要。
+          if (entry?.scope && (SCOPE_LABELS[entry.scope] !== heading ||
+              entry.summary.replace(/[\r\n]+/g, " ") !== item.summary)) {
+            stale.add(item.filePath);
+          }
         }
       }
     }
 
+    for (const path of stale) {
+      await this.indexManager.removeEntry(path);
+      indexedPaths.delete(path);
+    }
     let indexAdded = 0;
     for (const filePath of files) {
       if (!indexedPaths.has(filePath)) {
-        const content = await this.fileManager.readMemoryFile(filePath);
-        if (!content) continue;
+        const entry = byPath.get(filePath);
+        if (!entry) continue;
         await this.indexManager.appendEntry({
-          summary: content.title,
+          summary: entry.summary,
+          section: entry.scope ? SCOPE_LABELS[entry.scope] : undefined,
           filePath,
-          keywords: content.keywords ?? [],
+          keywords: entry.keywords,
         });
         indexAdded++;
       }
     }
 
-    let indexRemoved = 0;
+    let indexRemoved = stale.size;
     const filesSet = new Set(files);
     for (const filePath of indexedPaths) {
       if (!filesSet.has(filePath)) {
@@ -152,6 +168,7 @@ export class Rebuilder {
       if (!other) return false;
       if (
         entry.type !== other.type ||
+        entry.scope !== other.scope ||
         entry.summary !== other.summary ||
         entry.hitCount !== other.hitCount ||
         JSON.stringify(entry.keywords) !== JSON.stringify(other.keywords)

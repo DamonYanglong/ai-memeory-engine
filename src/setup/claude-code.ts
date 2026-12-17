@@ -47,7 +47,7 @@ export function buildMcpConfig(config: SetupConfig): Record<string, unknown> {
 export function buildHooksConfig(
   config: SetupConfig,
 ): Record<string, unknown[]> {
-  const memoryIndex = join(config.memoryDir, "MEMORY.md");
+  const context = join(config.engineDir, "dist/bin/context.js");
   const memSync = join(config.engineDir, "dist/bin/mem-sync.js");
   return {
     SessionStart: [
@@ -55,8 +55,8 @@ export function buildHooksConfig(
         hooks: [
           {
             type: "command",
-            // 先同步远端记忆，再注入索引（; 连接保证同步失败不阻断注入）
-            command: `MEMORY_DIR="${config.memoryDir}" node "${memSync}" sync --quiet; cat "${memoryIndex}" 2>/dev/null || echo "记忆库为空，暂无跨会话记忆。"`,
+            // 先同步远端记忆，再读取导览或旧版索引（; 连接保证同步失败不阻断注入）
+            command: `MEMORY_DIR="${config.memoryDir}" node "${memSync}" sync --quiet; MEMORY_DIR="${config.memoryDir}" node "${context}"`,
           },
         ],
       },
@@ -105,7 +105,7 @@ ${MEMORY_SECTION_MARKER}
 跨会话记忆索引：${join(config.memoryDir, "MEMORY.md")}
 记忆详情目录：${config.memoryDir}
 
-遇到用户偏好、工具配置、历史经验相关问题时，先读取 MEMORY.md 索引查找相关记忆，按需读取详情文件。
+先查看已注入的 GUIDE.md 导览，按需查阅 MEMORY.md 或调用 search_memory、read_memory。历史仅供追溯，当前用户要求与适用项目约定优先。
 记忆通过 ai-memory-engine MCP Server 管理，使用 store_memory / get_memory_stats 等工具操作。
 `;
 }

@@ -79,7 +79,7 @@ mkdir -p ~/ai-memory/memory
         "hooks": [
           {
             "type": "command",
-            "command": "MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/mem-sync.js\" sync --quiet; cat \"<记忆目录>/MEMORY.md\" 2>/dev/null || echo \"记忆库为空，暂无跨会话记忆。\""
+            "command": "MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/mem-sync.js\" sync --quiet; MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/context.js\""
           }
         ]
       }
@@ -196,7 +196,7 @@ cp <引擎目录>/config/mem-reflect.md ~/.claude/commands/mem-reflect.md
 ```
 机器 A 会话结束 (Stop Hook)          机器 B 会话开始 (SessionStart Hook)
   store_memory 写入                    mem-sync sync 拉取远端
-  mem-sync push 推送 ──→ git 仓库 ──→ 注入最新 MEMORY.md 到上下文
+  mem-sync push 推送 ──→ git 仓库 ──→ 优先注入 GUIDE.md，旧库回退 MEMORY.md
 ```
 
 ### 开启同步
@@ -236,6 +236,7 @@ node dist/bin/mem-sync.js push    # 仅推送
 
 ```
 memory/
+├── GUIDE.md               # 可选的短导览，只保存稳定入口
 ├── MEMORY.md              # 记忆索引（派生物，可从记忆文件重建）
 ├── .meta/
 │   ├── registry.yaml      # 结构化元数据注册表（派生物）
@@ -246,13 +247,35 @@ memory/
 └── principles/            # 原则偏好类记忆
 ```
 
-每个记忆文件自带 frontmatter（type/summary/keywords/confidence/createdAt），
+每个记忆文件自带 frontmatter（type/scope/summary/keywords/confidence/createdAt），
 是多机同步时的真相源。
+
+## 导览、检索与兼容
+
+将少量长期协作约定与检索入口写在记忆库根目录的 GUIDE.md。没有导览或内容为空时，context.js 会读取原有 MEMORY.md。保留完整索引和三个目录下的单篇 Markdown。纯文本钩子使用 context.js，要求 additionalContext 的客户端使用 context.js --zcode。将命令放在同步步骤之后，并确保同一条命令里设置了 MEMORY_DIR。
+
+~~~sh
+export MEMORY_DIR="$HOME/ai-memory/memory"
+node dist/bin/context.js
+node dist/bin/context.js --zcode
+node dist/bin/context.js --query "文档 复核"
+node dist/bin/context.js --query "旧版" --history
+~~~
+
+检索接口 search_memory 接收 query、可选 limit（1–20）和 includeHistory。read_memory 接收返回的 filePath，限制在注册表和三个目录的顶层 Markdown 文件内，不接受软链。按需读取原文，留意适用范围和被后续纠正的内容。MCP 不可用时可用上面的本地命令，或直接查看索引。
+
+scope 与原有 type 分开。personal 为个人偏好，guide 为操作指南，project 为项目知识，environment 为本机环境，history 为历史记录。新写入默认 personal。自动提取时只保存用户明确的跨项目长期偏好。其他类别用于显式整理。保留历史时通过 scope 标记，避免把旧版本当作当前指令。
+
+重建时保留未分类旧文件的手工索引。带 scope 的条目按文件头更新分类和摘要。迁移之前备份原文、文件头和注册表，先补全单篇文件的 keywords。不要用删除注册表或执行远端同步的方式进行试验。在独立副本上连续重建两次，确认路径、关键词与原文完整，第二次不再变化。已有客户端需重新构建、重启 MCP 会话，并将旧的全文注入钩子换成 context.js。
+
+Stop 只提示通过筛选的候选。引擎在本机临时目录记录候选批次摘要，避免同一批在后续轮次重复提示。手动提取仍可以查看原始队列。不要为消除提示而清空其他会话的候选。
 
 ## MCP 工具列表
 
 | 工具 | 说明 |
 |------|------|
+| `search_memory` | 按摘要与关键词检索，默认最多 5 条，默认忽略历史 |
+| `read_memory` | 读取已登记的单篇记忆全文，保留修订与来源 |
 | `store_memory` | 存储候选记忆，自动冲突检测 |
 | `resolve_conflict` | 裁决记忆冲突（替换/保留/共存） |
 | `get_memory_stats` | 获取记忆库统计信息 |

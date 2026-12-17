@@ -27,6 +27,7 @@ import type {
   PendingConflicts,
   StoreResult,
 } from "../types/memory.js";
+import { SCOPE_LABELS } from "../types/memory.js";
 import { FileManager } from "./file-manager.js";
 import { IndexManager } from "./index-manager.js";
 import { buildJudgmentPrompt } from "./prompts.js";
@@ -59,11 +60,16 @@ export class ConflictDetector {
     const exists = await this.fileManager.fileExists(filePath);
     if (exists) {
       // 文件已存在，找出对应的注册表条目
-      const entries = await this.fileManager.searchByKeywords(candidate.keywords);
+      const { entries } = await this.fileManager.loadRegistry();
       const match = entries.find((e) => e.filePath === filePath);
-      if (match) {
-        return { conflictEntries: [match] };
-      }
+      if (match) return { conflictEntries: [match] };
+      const content = await this.fileManager.readMemoryFile(filePath);
+      if (!content) throw new Error("已有同名文件无法解析，已停止写入");
+      return { conflictEntries: [{
+        filePath, type: content.type, summary: content.title,
+        keywords: content.keywords ?? [], hitCount: 0,
+        createdAt: content.source.timestamp, updatedAt: content.source.timestamp,
+      }] };
     }
 
     // 2. 关键词重叠检查
@@ -72,6 +78,8 @@ export class ConflictDetector {
     const querySet = new Set(candidate.keywords.map((k) => k.toLowerCase()));
 
     const highOverlap = matches.filter((entry) => {
+      // 同名文件由上面的保护处理。仅凭关键词不能跨用途覆盖或补写历史。
+      if (entry.scope && entry.scope !== (candidate.scope ?? "personal")) return false;
       const entrySet = new Set(entry.keywords.map((k) => k.toLowerCase()));
       const overlap = [...querySet].filter((k) => entrySet.has(k));
       // 交集 >= 50% 的关键词算高度重叠
@@ -152,6 +160,10 @@ export class ConflictDetector {
       throw new Error(`冲突 ${conflictId} 不存在`);
     }
 
+    const needsCandidate = relation === "supplements" || relation === "unrelated" ||
+      (relation !== "duplicates" && choice !== "keep");
+    if (needsCandidate && !candidate) throw new Error("缺少候选记忆，保留待裁决项");
+
     let action: string;
 
     // 按关系类型分发处理
@@ -184,28 +196,24 @@ export class ConflictDetector {
     // 根据已有文件类型确定要追加的区块名
     const sectionName = this.getSectionName(conflict.existing.filePath);
 
-    // 追加新内容到已有文件
-    await this.fileManager.appendToSection(
-      conflict.existing.filePath,
-      sectionName,
-      `\n${candidate.detail}`,
-    );
-
-    // 更新注册表中的 updatedAt
     const registry = await this.fileManager.loadRegistry();
     const entry = registry.entries.find((e) => e.filePath === conflict.existing.filePath);
+    const keywords = [...(entry?.keywords ?? conflict.existing.keywords)];
+    const seen = new Set(keywords.map((k) => k.toLowerCase()));
+    for (const kw of candidate.keywords) {
+      if (!seen.has(kw.toLowerCase())) {
+        keywords.push(kw);
+        seen.add(kw.toLowerCase());
+      }
+    }
+    await this.fileManager.appendToSection(
+      conflict.existing.filePath, sectionName, "\n" + candidate.detail, keywords,
+    );
     if (entry) {
       entry.updatedAt = new Date().toISOString();
-      // 合并新关键词到已有条目
-      const existingSet = new Set(entry.keywords.map((k) => k.toLowerCase()));
-      for (const kw of candidate.keywords) {
-        if (!existingSet.has(kw.toLowerCase())) {
-          entry.keywords.push(kw);
-        }
-      }
+      entry.keywords = keywords;
       await this.fileManager.saveRegistry(registry);
     }
-
     return "supplemented";
   }
 
@@ -217,6 +225,7 @@ export class ConflictDetector {
     candidate?: CandidateMemory,
   ): Promise<string> {
     if (!candidate) return "unrelated_no_candidate";
+    const scope = candidate.scope ?? "personal";
 
     const prepared = this.fileManager.prepare(candidate);
     // 文件名可能与已有文件冲突（关键词相似但实际无关），追加序号
@@ -231,6 +240,7 @@ export class ConflictDetector {
 
     // 更新索引
     await this.indexManager.appendEntry({
+      section: SCOPE_LABELS[scope],
       summary: candidate.summary,
       filePath: path,
       keywords: candidate.keywords,
@@ -239,6 +249,7 @@ export class ConflictDetector {
     // 更新注册表
     const now = new Date().toISOString();
     await this.fileManager.addToRegistry({
+      scope,
       filePath: path,
       type: candidate.type,
       summary: candidate.summary,
@@ -262,24 +273,21 @@ export class ConflictDetector {
     switch (choice) {
       case "replace":
         if (candidate) {
-          const prepared = this.fileManager.prepare(candidate);
-          // 使用已有文件路径，确保替换而非创建新文件
-          await this.fileManager.writeMemoryFile({
-            ...prepared,
-            filePath: conflict.existing.filePath,
-          });
-          // 更新注册表
+          const filePath = conflict.existing.filePath;
+          const old = (await this.fileManager.loadRegistry()).entries.find((e) => e.filePath === filePath);
+          const scope = candidate.scope ?? old?.scope ?? "personal";
+          const prepared = this.fileManager.prepare({ ...candidate, scope });
+          await this.fileManager.writeMemoryFile({ ...prepared, filePath });
           const now = new Date().toISOString();
           await this.fileManager.addToRegistry({
-            filePath: conflict.existing.filePath,
-            type: candidate.type,
-            summary: candidate.summary,
-            keywords: candidate.keywords,
-            createdAt: now,
-            updatedAt: now,
-            hitCount: 0,
+            ...old, filePath, scope, type: candidate.type, summary: candidate.summary,
+            keywords: candidate.keywords, createdAt: old?.createdAt ?? now,
+            updatedAt: now, hitCount: old?.hitCount ?? 0,
           });
-          // 更新索引：需要替换已有行（此处简化为追加，Phase 2 优化）
+          await this.indexManager.removeEntry(filePath);
+          await this.indexManager.appendEntry({
+            summary: candidate.summary, filePath, section: SCOPE_LABELS[scope],
+          });
         }
         return "replaced";
 
@@ -287,35 +295,7 @@ export class ConflictDetector {
         return "kept_existing";
 
       case "coexist":
-        if (candidate) {
-          const prepared = this.fileManager.prepare(candidate);
-          let path = prepared.filePath;
-          let counter = 2;
-          while (await this.fileManager.fileExists(path)) {
-            path = prepared.filePath.replace(".md", `-${counter}.md`);
-            counter++;
-          }
-          await this.fileManager.writeMemoryFile({ ...prepared, filePath: path });
-
-          // 更新索引
-          await this.indexManager.appendEntry({
-            summary: candidate.summary,
-            filePath: path,
-            keywords: candidate.keywords,
-          });
-
-          // 更新注册表
-          const now = new Date().toISOString();
-          await this.fileManager.addToRegistry({
-            filePath: path,
-            type: candidate.type,
-            summary: candidate.summary,
-            keywords: candidate.keywords,
-            createdAt: now,
-            updatedAt: now,
-            hitCount: 0,
-          });
-        }
+        if (candidate) await this.handleUnrelated(conflict, candidate);
         return "coexisted";
     }
   }

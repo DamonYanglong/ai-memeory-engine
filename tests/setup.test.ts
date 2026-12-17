@@ -63,12 +63,13 @@ describe("buildHooksConfig", () => {
     expect(result).toHaveProperty("UserPromptSubmit");
     expect(result).toHaveProperty("Stop");
 
-    // SessionStart — 注入 MEMORY.md
+    // SessionStart — 优先导览，旧库回退交给 context.js
     const sessionEntries = result.SessionStart as Array<Record<string, unknown>>;
     expect(sessionEntries).toHaveLength(1);
     const sessionHooks = sessionEntries[0].hooks as Array<Record<string, unknown>>;
     expect(sessionHooks[0].type).toBe("command");
-    expect(sessionHooks[0].command).toContain("MEMORY.md");
+    expect(sessionHooks[0].command).toContain("dist/bin/context.js");
+    expect(sessionHooks[0].command).not.toContain("cat ");
 
     // UserPromptSubmit
     const upsEntries = result.UserPromptSubmit as Array<Record<string, unknown>>;

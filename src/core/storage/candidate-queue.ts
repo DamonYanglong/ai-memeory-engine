@@ -59,6 +59,9 @@ export class CandidateQueue {
   /** 追加一条候选项 */
   async append(item: QueueItem): Promise<void> {
     const queue = await this.load();
+    if (queue.items.some((old) => old.sessionId === item.sessionId &&
+        old.pattern === item.pattern && old.matchedText.trim() === item.matchedText.trim() &&
+        Date.parse(item.capturedAt) - Date.parse(old.capturedAt) < 86400000)) return;
     queue.items.push(item);
     await this.save(queue);
   }

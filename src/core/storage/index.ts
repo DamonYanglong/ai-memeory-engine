@@ -19,7 +19,7 @@ import type {
   QueueItem,
   EngineConfig,
 } from "../types/memory.js";
-import { DEFAULT_CONFIG } from "../types/memory.js";
+import { DEFAULT_CONFIG, SCOPE_LABELS } from "../types/memory.js";
 import { FileManager } from "./file-manager.js";
 import { IndexManager } from "./index-manager.js";
 import { LinkManager } from "./link-manager.js";
@@ -77,6 +77,9 @@ export class Storage {
       return { status: "skipped", reason: "low_confidence" };
     }
 
+    // 旧调用保持兼容；新条目有明确归属，避免继续积累未分类。
+    const scope = candidate.scope ?? "personal";
+    candidate = { ...candidate, scope };
     // 2. 准备文件名
     const prepared = this.fileManager.prepare(candidate);
 
@@ -99,10 +102,12 @@ export class Storage {
       prepared.filePath,
       candidate.keywords,
       candidate.summary,
+      scope,
     );
 
     // 6. 更新索引
     await this.indexManager.appendEntry({
+      section: SCOPE_LABELS[scope],
       summary: candidate.summary,
       filePath: prepared.filePath,
       keywords: candidate.keywords,
@@ -111,6 +116,7 @@ export class Storage {
     // 7. 更新注册表
     const now = new Date().toISOString();
     const entry: MemoryEntry = {
+      scope,
       filePath: prepared.filePath,
       type: candidate.type,
       summary: candidate.summary,
