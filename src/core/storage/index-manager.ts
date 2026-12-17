@@ -3,7 +3,7 @@
  * @author longfei5
  * @date 2026/3/11
  *
- * MEMORY.md 是记忆系统的人类可读索引，始终加载到模型上下文。
+ * MEMORY.md 是记忆系统的人类可读索引，可按需查阅。
  * 结构：二级标题（领域）→ 三级标题（主题）→ 列表项（一句话摘要 + 链接）
  */
 
@@ -122,7 +122,7 @@ export class IndexManager {
     keywords?: string[]; // 用于自动匹配分类
   }): Promise<void> {
     const raw = await this.readIndex();
-    const entryLine = `- ${params.summary} → [详情](${params.filePath})`;
+    const entryLine = `- ${params.summary.replace(/[\r\n]+/g, " ")} → [详情](${params.filePath})`;
 
     // 确定目标分类
     const target = this.findTargetSection(raw, params);
@@ -220,7 +220,9 @@ export class IndexManager {
       insertIdx = lines.length;
     }
 
+    while (insertIdx > 0 && !lines[insertIdx - 1].trim()) insertIdx--;
     lines.splice(insertIdx, 0, entryLine);
+    if (lines.at(-1)?.trim()) lines.push("");
     return lines.join("\n");
   }
 
@@ -243,7 +245,7 @@ export class IndexManager {
   async removeEntry(filePath: string): Promise<void> {
     const raw = await this.readIndex();
     const lines = raw.split("\n");
-    const filtered = lines.filter((line) => !line.includes(`(${filePath})`));
+    const filtered = lines.filter((line) => this.parseLine(line)?.filePath !== filePath);
     await writeFileAtomic(this.indexPath, filtered.join("\n"));
   }
 }

@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "MEMORY_DIR=\"$HOME/ai-memory/memory\" node /path/to/ai-memory-engine/dist/bin/mem-sync.js sync --quiet; cat \"$HOME/ai-memory/memory/MEMORY.md\" 2>/dev/null || echo \"记忆库为空，暂无跨会话记忆。\""
+            "command": "MEMORY_DIR=\"$HOME/ai-memory/memory\" node /path/to/ai-memory-engine/dist/bin/mem-sync.js sync --quiet; MEMORY_DIR=\"$HOME/ai-memory/memory\" node \"/path/to/ai-memory-engine/dist/bin/context.js\""
           }
         ]
       }

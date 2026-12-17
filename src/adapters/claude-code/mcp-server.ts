@@ -13,20 +13,60 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { join } from "node:path";
-import { MCP_TOOLS } from "../../core/types/memory.js";
+import { isCandidateText } from "../../core/extractor/patterns.js";
+import { MCP_TOOLS, MEMORY_SCOPES } from "../../core/types/memory.js";
 import { Storage } from "../../core/storage/index.js";
 import { Extractor } from "../../core/extractor/index.js";
+import { MemoryLookup } from "../../core/retrieval/index.js";
 
 /** 记忆存储目录，默认为当前工作目录下的 memory/ */
 const memoryDir = process.env.MEMORY_DIR ?? join(process.cwd(), "memory");
 
 const storage = new Storage(memoryDir);
 const extractor = new Extractor();
+const lookup = new MemoryLookup(memoryDir);
 
 const server = new McpServer({
   name: "ai-memory-engine",
   version: "0.1.0",
 });
+
+// ─── 只读检索 ──────────────────────────────────
+
+server.registerTool(
+  MCP_TOOLS.SEARCH_MEMORY,
+  {
+    description: "按摘要和关键词检索记忆。默认不返回历史记录，按需用 read_memory 获取完整原文。",
+    inputSchema: {
+      query: z.string().trim().min(1).max(256).describe("关键词或短语，多词可用空格分隔"),
+      limit: z.number().int().min(1).max(20).optional().describe("最多返回条数，默认 5"),
+      includeHistory: z.boolean().optional().describe("追溯历史时才开启"),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async ({ query, limit, includeHistory }) => {
+    const result = await lookup.search(query, { limit, includeHistory });
+    return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+  },
+);
+
+server.registerTool(
+  MCP_TOOLS.READ_MEMORY,
+  {
+    description: "读取记忆库已登记的 Markdown 原文。注意区分现行约定和后续更正、历史记录。",
+    inputSchema: {
+      filePath: z.string().describe("search_memory 返回的相对路径"),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async ({ filePath }) => {
+    const raw = await lookup.read(filePath);
+    return {
+      isError: raw === null,
+      content: [{ type: "text" as const, text: raw ?? "未找到可读取的已注册记忆。" }],
+    };
+  },
+);
 
 // ─── 存储工具 ──────────────────────────────────
 
@@ -34,6 +74,7 @@ server.tool(
   MCP_TOOLS.STORE_MEMORY,
   "存储一条候选记忆。执行冲突检测，返回 success/conflict/skipped。",
   {
+    scope: z.enum(MEMORY_SCOPES).optional().describe("跨项目个人偏好用 personal，其他归属须明确授权"),
     type: z.enum(["details", "cases", "principles"]).describe("记忆分类"),
     trigger: z.enum(["user_correction", "preference", "experience", "confirmation"]).describe("触发来源"),
     summary: z.string().describe("一句话摘要"),
@@ -44,6 +85,7 @@ server.tool(
   async (params) => {
     await storage.initialize();
     const result = await storage.store({
+      scope: params.scope,
       type: params.type,
       trigger: params.trigger,
       summary: params.summary,
@@ -71,6 +113,7 @@ server.tool(
       .describe("裁决选项（仅 contradicts 时需要，其他关系自动处理）"),
     candidate: z
       .object({
+        scope: z.enum(MEMORY_SCOPES).optional(),
         type: z.enum(["details", "cases", "principles"]),
         trigger: z.enum(["user_correction", "preference", "experience", "confirmation"]),
         summary: z.string(),
@@ -82,6 +125,9 @@ server.tool(
       .describe("候选记忆数据（supplements/unrelated/replace/coexist 时需要）"),
   },
   async (params) => {
+    if (params.relation === "contradicts" && !params.choice) {
+      throw new Error("请先向用户确认矛盾记忆的处理方式，保留待裁决项");
+    }
     const result = await storage.resolveConflict(
       params.conflictId,
       params.choice ?? "keep",
@@ -144,6 +190,9 @@ server.tool(
     confidence: z.number().min(0).max(1).describe("匹配置信度"),
   },
   async (params) => {
+    if (!isCandidateText(params.matchedText)) {
+      return { content: [{ type: "text" as const, text: JSON.stringify({ status: "skipped" }) }] };
+    }
     await storage.appendCandidate({
       pattern: params.pattern,
       matchedText: params.matchedText,

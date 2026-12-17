@@ -37,7 +37,15 @@ export interface SessionContext {
 
 // ─── 记忆类型 ──────────────────────────────────
 
-/** 记忆分类：对应三个存储目录 */
+/** 存储目录描述体裁，scope 独立决定检索与索引归属。 */
+export const MEMORY_SCOPES = ["personal", "guide", "project", "history", "environment"] as const;
+export type MemoryScope = typeof MEMORY_SCOPES[number];
+export const SCOPE_LABELS: Record<MemoryScope, string> = {
+  personal: "个人偏好", guide: "操作指南", project: "项目知识",
+  history: "历史记录", environment: "本机环境",
+};
+
+/** 记忆分类，对应三个存储目录。 */
 export type MemoryType = "details" | "cases" | "principles";
 
 /** 记忆触发来源 */
@@ -45,6 +53,7 @@ export type TriggerType = "user_correction" | "preference" | "experience" | "con
 
 /** 候选记忆：提取器输出，尚未写入存储 */
 export interface CandidateMemory {
+  scope?: MemoryScope;
   type: MemoryType;
   trigger: TriggerType;
   summary: string;
@@ -60,6 +69,7 @@ export interface CandidateMemory {
 
 /** 已存储的记忆条目（索引级别，不含详情内容） */
 export interface MemoryEntry {
+  scope?: MemoryScope;
   filePath: string; // 相对于 memory/ 的路径，如 "details/no-pagehelper.md"
   type: MemoryType;
   summary: string;
@@ -72,6 +82,7 @@ export interface MemoryEntry {
 
 /** 详情文件的完整内容（解析后的结构） */
 export interface MemoryContent {
+  scope?: MemoryScope;
   title: string;
   type: MemoryType;
   /** 要点/经过/规范 — 因类型不同而异 */
@@ -155,6 +166,9 @@ export interface MemoryStats {
 
 /** MCP 工具名称枚举 */
 export const MCP_TOOLS = {
+  // 只读检索
+  SEARCH_MEMORY: "search_memory",
+  READ_MEMORY: "read_memory",
   // 存储
   STORE_MEMORY: "store_memory",
   RESOLVE_CONFLICT: "resolve_conflict",

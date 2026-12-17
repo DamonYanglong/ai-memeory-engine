@@ -63,8 +63,9 @@ src/
 ├── adapters/                # 工具适配层
 │   ├── interface.ts         # ToolAdapter 接口（为 Codex/OpenCode 等扩展预留）
 │   └── claude-code/
-│       └── mcp-server.ts    # Claude Code MCP Server 入口（注册 9 个工具）
+│       └── mcp-server.ts    # Claude Code MCP Server 入口（注册 11 个工具）
 ├── bin/                     # CLI 入口
+│   ├── context.js           # 本地导览、按需检索和 JSON 上下文
 │   ├── scan.js              # Hook 调用：正则预筛选
 │   ├── extract-prompt.js    # Hook 调用：生成提取 Prompt
 │   ├── mem-sync.js          # Hook/手动调用：多机 git 同步

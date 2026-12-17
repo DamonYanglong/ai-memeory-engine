@@ -7,7 +7,7 @@
  * 将树形索引升级为知识图谱。
  */
 
-import type { MemoryEntry, RelatedMemory, EngineConfig } from "../types/memory.js";
+import type { MemoryEntry, RelatedMemory, EngineConfig, MemoryScope } from "../types/memory.js";
 import { DEFAULT_CONFIG } from "../types/memory.js";
 import { FileManager } from "./file-manager.js";
 
@@ -79,10 +79,12 @@ export class LinkManager {
     newFilePath: string,
     newKeywords: string[],
     newSummary: string,
+    scope?: MemoryScope,
   ): Promise<RelatedMemory[]> {
     const candidates = await this.findRelated(newKeywords, newFilePath);
     // 只取交集 >= 2 的确定关联
-    const strongCandidates = candidates.filter((c) => c.overlapCount >= 2);
+    const strongCandidates = candidates.filter((c) => c.overlapCount >= 2 &&
+      (!scope || !c.entry.scope || scope === c.entry.scope));
     const topCandidates = strongCandidates.slice(0, this.maxLinks);
 
     if (topCandidates.length === 0) return [];
@@ -113,9 +115,10 @@ export class LinkManager {
       );
       if (alreadyLinked) continue;
 
-      // 追加，控制上限
-      const updatedLinks = [...currentLinks, incomingLink].slice(0, this.maxLinks);
-      await this.fileManager.replaceRelatedSection(candidate.entry.filePath, updatedLinks);
+      // 旧文件可能有手写链接、注释或修订。只追加反链，不重写原区块。
+      if (currentLinks.length >= this.maxLinks) continue;
+      const line = "- [" + incomingLink.reason + "](" + incomingLink.filePath + ") — " + incomingLink.reason;
+      await this.fileManager.appendToSection(candidate.entry.filePath, "关联记忆", line);
     }
 
     return outgoingLinks;

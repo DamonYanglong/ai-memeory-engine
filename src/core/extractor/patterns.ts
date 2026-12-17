@@ -9,7 +9,7 @@
  *
  * 设计思路：
  * - 零 LLM 开销，纯正则匹配
- * - 宁可多捕获（第 2 层宿主模型会过滤误匹配）
+ * - 在截取片段前排除明显的敏感配置和临时信息，归属由宿主确认
  * - 置信度梯度：纠正 0.85 > 偏好 0.80 > 经验 0.70 > 确认 0.50
  */
 
@@ -54,12 +54,14 @@ const CORRECTION_PATTERNS: PatternRule[] = [
   { regex: /别(用|写|加).{1,30}/g, type: "correction", confidence: 0.85, suggestedType: "details" },
   { regex: /不[,，. ]+用.{1,30}/g, type: "correction", confidence: 0.85, suggestedType: "details" },
   { regex: /(应该|改成|换成|改用).{1,40}/g, type: "correction", confidence: 0.85, suggestedType: "details" },
-  { regex: /(那样|这样)不对/g, type: "correction", confidence: 0.85, suggestedType: "details" },
-  { regex: /(错了|不对|不是这样)/g, type: "correction", confidence: 0.85, suggestedType: "details" },
+  { regex: /^(错了|不对|不是这样)[，,。！!：:\s]+[\p{L}\p{N}].{1,49}/gu, type: "correction", confidence: 0.85, suggestedType: "details" },
+  { regex: /(不要|别)(自动|主动|直接|擅自).{1,40}/g, type: "correction", confidence: 0.85, suggestedType: "details" },
 ];
 
 /** 偏好声明模式（高置信度 0.80） */
 const PREFERENCE_PATTERNS: PatternRule[] = [
+  { regex: /^(用中文|中文回复|用英文|说重点|简洁点|先确认|先问我|不署名|别署名)[。！!]?$/gm, type: "preference", confidence: 0.80, suggestedType: "principles" },
+  { regex: /(我习惯|我偏好|我喜欢|以后|今后|默认用).{1,50}/g, type: "preference", confidence: 0.80, suggestedType: "principles" },
   { regex: /(我们|项目|团队)(统一|规范|约定|都)(用|写|采用).{1,40}/g, type: "preference", confidence: 0.80, suggestedType: "principles" },
   { regex: /(必须|一定要|务必).{1,40}/g, type: "preference", confidence: 0.80, suggestedType: "principles" },
   { regex: /(记住|记得)[：:].{1,40}/g, type: "preference", confidence: 0.80, suggestedType: "details" },
@@ -86,6 +88,29 @@ const ALL_PATTERNS: PatternRule[] = [
   ...CONFIRMATION_PATTERNS,
 ];
 
+// 只挡明显不适合自动入队的片段。完整语义和范围仍需宿主复核。
+const PRIVATE_CONFIG = [
+  /密码|密钥|口令|私钥|令牌|凭据|Bearer\s+|(?:token|password|secret|api[-_ ]?key)\s*["']?\s*[:=：]/i,
+  /https?:\/\/|~\/|\/(?:Users|home)\/|[a-z]:\\Users\\/i,
+  /\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}\b/,
+];
+const LOCAL_FACT = /仅本次|这次|仅限本项目|只在本项目|这个项目|本次任务|临时改|已上线|已部署|测试已通过|业务字段|字段含义|业务规则/;
+
+function excluded(text: string): boolean {
+  return LOCAL_FACT.test(text) || PRIVATE_CONFIG.some((pattern) => pattern.test(text));
+}
+
+const EMPTY_SIGNAL = /^(?:这(?:样|个)?|那(?:样|个)?)?(?:错了|不对|不是这样|应该|改成|改用|换成|不要|必须|以后|记住|记得)$/;
+
+/** 兼容旧队列中的裸纠正词与确认词，只允许有实质内容的候选。 */
+export function isCandidateText(text: string): boolean {
+  if (typeof text !== "string" || excluded(text)) return false;
+  const clean = text.trim().replace(/[\s\p{P}]+$/u, "");
+  return clean.length > 0
+    && !EMPTY_SIGNAL.test(clean)
+    && !/^(对|没错|就这样|完美|正确|很好|不错|可以)$/.test(clean);
+}
+
 // ─── 扫描器 ────────────────────────────────────
 
 /**
@@ -95,43 +120,35 @@ const ALL_PATTERNS: PatternRule[] = [
  * 同一消息可能命中多个模式（如同时包含纠正和偏好信号）。
  */
 export function scanMessage(message: string): ScanMatch[] {
-  const matches: ScanMatch[] = [];
+  const matches = new Map<string, ScanMatch>();
+  const lines = message.replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, "\n").split(/\r?\n/);
 
-  // 跳过明显的代码块内容（三反引号包裹）
-  const cleaned = message.replace(/```[\s\S]*?```/g, "");
+  for (const rawLine of lines) {
+    // 在截短片段前检查整行，避免切掉“仅本次”或密钥标记后误判。
+    const line = rawLine.trim();
+    if (!line || excluded(line)) continue;
 
-  for (const pattern of ALL_PATTERNS) {
-    // 重置 lastIndex（全局正则需要每次重置）
-    pattern.regex.lastIndex = 0;
-
-    let match: RegExpExecArray | null;
-    while ((match = pattern.regex.exec(cleaned)) !== null) {
-      matches.push({
-        patternType: pattern.type,
-        patternName: pattern.regex.source,
-        matchedText: match[0].trim(),
-        confidence: pattern.confidence,
-        suggestedType: pattern.suggestedType,
-      });
+    // 同一行同一类型只保留最强信号，不吞掉下一行的独立偏好。
+    const best = new Map<PatternType, ScanMatch>();
+    for (const pattern of ALL_PATTERNS) {
+      if ((best.get(pattern.type)?.confidence ?? 0) >= pattern.confidence) continue;
+      for (const match of line.matchAll(pattern.regex)) {
+        // 兼容底层的确认信号，Extractor 在入队时剔除。
+        const matchedText = match[0].trim();
+        if (pattern.type !== "confirmation" && !isCandidateText(matchedText)) continue;
+        best.set(pattern.type, {
+          patternType: pattern.type,
+          patternName: pattern.regex.source,
+          matchedText,
+          confidence: pattern.confidence,
+          suggestedType: pattern.suggestedType,
+        });
+        break;
+      }
     }
+    for (const m of best.values()) matches.set(m.patternType + ":" + m.matchedText, m);
   }
-
-  // 去重：同一消息同一模式类型只保留置信度最高的
-  return deduplicateMatches(matches);
-}
-
-/** 按模式类型去重，保留最高置信度 */
-function deduplicateMatches(matches: ScanMatch[]): ScanMatch[] {
-  const best = new Map<PatternType, ScanMatch>();
-
-  for (const m of matches) {
-    const existing = best.get(m.patternType);
-    if (!existing || m.confidence > existing.confidence) {
-      best.set(m.patternType, m);
-    }
-  }
-
-  return [...best.values()];
+  return [...matches.values()];
 }
 
 /** 获取全部模式列表（供测试和调试使用） */

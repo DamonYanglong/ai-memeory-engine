@@ -26,7 +26,7 @@ import type {
   PreparedMemory,
   MemoryStats,
 } from "../types/memory.js";
-import { DEFAULT_CONFIG } from "../types/memory.js";
+import { DEFAULT_CONFIG, MEMORY_SCOPES } from "../types/memory.js";
 
 export class FileManager {
   private readonly memoryDir: string;
@@ -145,6 +145,7 @@ export class FileManager {
   private generateMarkdown(candidate: CandidateMemory): string {
     const timestamp = candidate.source?.timestamp ?? new Date().toISOString().split("T")[0];
     const frontmatter = {
+      scope: candidate.scope ?? "personal",
       type: candidate.type,
       summary: candidate.summary,
       keywords: candidate.keywords,
@@ -248,12 +249,23 @@ export class FileManager {
     const type = (fm.type as MemoryType) ?? this.inferType(filePath);
 
     // 解析各区块
-    const body = this.extractSection(lines, ["要点", "经过", "规范"]);
+    // 兼容其他 Markdown 模板；来源之后追加的业务修订也属于正文。
+    let skip = false;
+    const body = lines.filter((line) => {
+      if (line.startsWith("## ")) {
+        const name = line.slice(3).trim();
+        skip = name === "来源" || name === "关联记忆";
+        if (["要点", "经过", "规范"].includes(name)) return false;
+      }
+      return !skip && line !== titleLine;
+    }).join("\n").trim();
     const source = this.extractSource(lines);
     const relatedMemories = this.extractRelatedMemories(lines);
 
     return {
-      title: typeof fm.summary === "string" && fm.summary ? fm.summary : title,
+      title: [fm.summary, title, fm.description, fm.name]
+        .find((s) => typeof s === "string" && s.trim()) ?? filePath,
+      scope: MEMORY_SCOPES.find((scope) => fm.scope === scope),
       type,
       body,
       source,
@@ -319,14 +331,14 @@ export class FileManager {
     if (!relatedText || relatedText === "（暂无）") return [];
 
     const results: RelatedMemory[] = [];
-    const linkPattern = /\[([^\]]+)\]\(([^)]+)\)\s*[—-]\s*(.+)/;
+    const linkPattern = /\[([^\]]+)\]\(([^)]+)\)(?:\s*[—-]\s*(.+))?/;
 
     for (const line of relatedText.split("\n")) {
       const match = line.match(linkPattern);
       if (match) {
         results.push({
           filePath: match[2],
-          reason: match[3].trim(),
+          reason: (match[3] ?? match[1]).trim(),
         });
       }
     }
@@ -337,7 +349,9 @@ export class FileManager {
   // ─── 区块编辑 ──────────────────────────────────
 
   /** 向文件的指定区块追加内容 */
-  async appendToSection(filePath: string, sectionName: string, content: string): Promise<void> {
+  async appendToSection(
+    filePath: string, sectionName: string, content: string, keywords?: string[],
+  ): Promise<void> {
     const raw = await this.readRaw(filePath);
     if (!raw) return;
 
@@ -364,9 +378,13 @@ export class FileManager {
       insertIdx = lines.length;
     }
 
-    if (insertIdx === -1) return; // 未找到区块
+    if (insertIdx === -1) {
+      lines.push("", "## " + sectionName, "");
+      insertIdx = lines.length;
+    }
 
     // 替换 "（暂无）" 占位
+    while (insertIdx > 0 && !lines[insertIdx - 1].trim()) insertIdx--;
     const prevLine = lines[insertIdx - 1]?.trim();
     if (prevLine === "（暂无）") {
       lines[insertIdx - 1] = content;
@@ -374,7 +392,12 @@ export class FileManager {
       lines.splice(insertIdx, 0, content);
     }
 
-    await writeFileAtomic(join(this.memoryDir, filePath), lines.join("\n"));
+    let updated = lines.join("\n");
+    if (keywords) {
+      const block = matter(updated);
+      updated = matter.stringify(block.content, { ...block.data, keywords });
+    }
+    await writeFileAtomic(join(this.memoryDir, filePath), updated);
   }
 
   /** 替换文件的关联记忆区块 */

@@ -20,7 +20,8 @@ export class Extractor {
    * 返回空数组表示消息中无记忆信号。
    */
   scan(message: string): ScanMatch[] {
-    return scanMessage(message);
+    // 简单确认只在当前对话中有意义，不进入跨会话候选队列。
+    return scanMessage(message).filter((item) => item.patternType !== "confirmation");
   }
 
   /**
