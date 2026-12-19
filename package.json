@@ -4,6 +4,8 @@
   "description": "雾杉 · MistCedar，让 DSH 和 MCP 客户端共享本地 Markdown 记忆。",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/DamonYanglong/mistcedar.git" },
+  "homepage": "https://github.com/DamonYanglong/mistcedar#readme",
+  "keywords": ["mistcedar", "mcp", "memory", "markdown", "claude-code", "codex"],
   "type": "module",
   "main": "dist/adapters/claude-code/mcp-server.js",
   "files": [
@@ -28,6 +30,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "prepack": "npm run build",
     "build:dsh": "node plugins/dsh/build.mjs",
     "pack:dsh": "npm run build:dsh && npm pack ./dist/dsh-mistcedar --ignore-scripts --pack-destination ./dist",
     "release:check": "npm run pack:dsh && node scripts/check-dsh-release.mjs",
@@ -53,6 +56,6 @@
     "vitest": "^3.1.2"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=18.14.1"
   }
 }

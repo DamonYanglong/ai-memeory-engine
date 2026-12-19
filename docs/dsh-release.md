@@ -2,7 +2,7 @@
 
 雾杉的 GitHub 仓库是 [DamonYanglong/mistcedar](https://github.com/DamonYanglong/mistcedar)。插件源码位于 [plugins/dsh](../plugins/dsh)，DSH 安装包名为 `dsh-mistcedar`。为兼容已有配置补丁，Cordis 条目的 `id` 仍为 `ai-memory-engine`。MCP 服务独立运行，根包、主命令与服务名均为 `mistcedar`。
 
-首次公开分发建议使用 **GitHub Release 附件 + 社区目录投稿**。这种方式可以直接分发编译好的插件，无需注册 npm 包。下面以候选版本 1.0.2 为例，链接在发布后才会生效。
+DSH 插件通过 npm 和 GitHub Release 分发同一份预编译包，再向社区目录投稿。MCP 主包独立发版。以下以插件 1.0.2 和主包 0.1.0 为例。
 
 ## 1. 在本地验证发行包
 
@@ -45,7 +45,18 @@ dsh --profile preview --dump-config | Select-String 'dsh-mistcedar'
 
 使用独立测试库和匹配版本的桌面端检查插件名称、设置 → 记忆、搜索与展开原文。用虚构偏好确认保存成功，另开会话询问，检查召回和实际写入。仅新建工作区仍会共用默认记忆目录。桌面进程必须使用测试目录才能隔离数据。
 
-## 2. 创建 GitHub Release
+## 2. 发布 npm 和 GitHub Release
+
+确认 npm 账号、包名和[发布认证要求](https://docs.npmjs.com/creating-and-publishing-unscoped-public-packages/)。插件构建时包含共享核心，无需安装 MCP 主包。只从已验证的压缩包发布插件，避免误发缺少客户端的源码目录。主包有独立的版本和文件清单，仅在需要发布 MCP 时打包。先在仓库根执行预演。
+
+~~~sh
+npm whoami
+npm pack --pack-destination ./dist
+npm publish ./dist/mistcedar-0.1.0.tgz --access public --dry-run
+npm publish ./dist/dsh-mistcedar-1.0.2.tgz --access public --dry-run
+~~~
+
+核对文件清单和版本，确认不含个人数据，测试本地安装。正式发布时只对本次发版的包移除 `--dry-run`。通过 `npm view <包名>@<版本> dist.integrity` 核对完整性，并在干净环境安装验证。npm 上已发布的名称与版本组合无法覆盖。更新共享核心后，如需让插件用户获得变更，须重新构建并发布新插件版本。
 
 确认远端主分支包含插件源码和共享核心。检查工作区无未提交的变化，使用通过测试的提交 SHA 作为目标。下面的命令会在 GitHub 创建未公开的草稿并上传两个附件。已有同名草稿时请在原草稿核对版本和附件，避免重复创建。
 
@@ -67,14 +78,15 @@ gh release create dsh-v1.0.2 --repo DamonYanglong/mistcedar --draft --target "$(
 url: https://github.com/DamonYanglong/mistcedar/tree/main/plugins/dsh
 name: DamonYanglong/mistcedar#dsh
 category: memory
+icon: https://raw.githubusercontent.com/DamonYanglong/mistcedar/main/plugins/dsh/icon.png
 description:
   en: MistCedar remembers preferences across chats and lets you browse a local Markdown library shared with MCP clients.
   zh: 雾杉在对话中整理和召回偏好，可与 MCP 客户端共用本地 Markdown 记忆库，并在设置中查看原文。
 tarball: https://github.com/DamonYanglong/mistcedar/releases/download/dsh-v1.0.2/dsh-mistcedar-1.0.2.tgz
 ~~~
 
-## 4. 以后需要 npm 或自定义索引时
+## 4. 自定义索引
 
 DSH 的[自定义插件索引](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.zh.md)没有预设来源，支持 npm 和固定 Git 提交。社区目录的 Release 附件字段不能直接填入这个索引。源码子目录需要构建，不能当作现成的安装目录。
 
-若选择 npm，先核实包名、账号和[发布认证要求](https://docs.npmjs.com/creating-and-publishing-unscoped-public-packages/)。插件当前保留 `private: true`，可以本地打包，不能直接发布到 npm。决定启用 npm 时才移除插件清单中的该字段、重新构建、检查版本，并在仓库根执行 `npm publish ./dist/dsh-mistcedar --dry-run`。只发布构建后的插件子包。仓库根包另有用途。
+社区目录会通过插件子包的 `name` 和 npm 元数据中的 `repository.url` 核验包归属。请保持二者准确，目录条目无需手填 npm 字段。

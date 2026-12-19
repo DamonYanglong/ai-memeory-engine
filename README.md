@@ -1,10 +1,10 @@
-<p align="center"><img src="plugins/dsh/icon.svg" width="72" alt=""></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DamonYanglong/mistcedar/main/plugins/dsh/icon.png" width="72" alt=""></p>
 
 # 雾杉 · MistCedar
 
 **让 AI 助手在新会话里记得你的偏好。** 雾杉把每条记忆保存为本地 Markdown 文件。DeepSeek Harness、Claude Code 和 Codex 可以共用同一个目录，换客户端也能查到原文。
 
-[DSH 安装与使用](plugins/dsh/README.md) · [Claude Code](docs/claude-code.md) · [Codex](docs/codex-integration.md) · [更新记录](CHANGELOG.md) · [发行包](https://github.com/DamonYanglong/mistcedar/releases)
+[DSH 安装与使用](https://github.com/DamonYanglong/mistcedar/tree/main/plugins/dsh) · [Claude Code](https://github.com/DamonYanglong/mistcedar/blob/main/docs/claude-code.md) · [Codex](https://github.com/DamonYanglong/mistcedar/blob/main/docs/codex-integration.md) · [更新记录](https://github.com/DamonYanglong/mistcedar/blob/main/CHANGELOG.md) · [发行包](https://github.com/DamonYanglong/mistcedar/releases)
 
 ## 在 DSH 中试一次
 
@@ -20,19 +20,31 @@
 <details>
 <summary>查看实际截图（虚构数据）</summary>
 
-![在 DSH 设置中搜索雪枫笺并展开一条原则记忆](docs/images/dsh-settings.png)
+![在 DSH 设置中搜索雪枫笺并展开一条原则记忆](https://raw.githubusercontent.com/DamonYanglong/mistcedar/main/docs/images/dsh-settings.png)
 
 </details>
 
 ## 安装
 
+### MCP 客户端
+
+使用 Node.js 22 或 24 安装 [mistcedar](https://www.npmjs.com/package/mistcedar)，然后在客户端把 MCP 服务名和启动命令都设为 `mistcedar`，传输方式选择 stdio。将环境变量 `MEMORY_DIR` 设为记忆目录的绝对路径，例如 `/home/you/ai-memory/memory`。首次连接后调用 `get_memory_stats` 核对目录。
+
+~~~sh
+npm install -g mistcedar
+~~~
+
+如果客户端找不到全局命令，可改用 `npx`，参数为 `["-y", "mistcedar@0.1.0"]`。同一个客户端只需注册一次。
+
 ### DeepSeek Harness Desktop
 
-目前适配 **DSH 0.3.0-rc.4**。使用 DSH 原生插件不需要另启 MCP 服务，也无需单独配置模型密钥。
+目前适配 **DSH 0.3.0-rc.4**。[dsh-mistcedar](https://www.npmjs.com/package/dsh-mistcedar) 已将记忆核心打包进插件，只用 DSH 时无需安装 MCP 主包或另配模型密钥。
 
-1. 在 [Releases](https://github.com/DamonYanglong/mistcedar/releases) 找到插件附件 `dsh-mistcedar-<版本>.tgz`，解压到固定目录。尚无公开附件时可按下方步骤从源码构建。
+1. 在 [Releases](https://github.com/DamonYanglong/mistcedar/releases) 找到插件附件 `dsh-mistcedar-<版本>.tgz`，按随附的 `.sha256` 校验后解压到固定目录。
 2. 打开 **插件 → 添加插件**，选择解压后的 `package` 文件夹，安装并启用雾杉。使用本地链接安装时请保留该目录。
 3. 在 **设置 → 记忆** 核对条目数量。如果已有记忆没有显示，先检查[目录选择规则](plugins/dsh/README.md#接入原有记忆库)。新建工作区仍然使用同一份共享库。
+
+使用 DSH CLI 时，可在目标配置下运行 `dsh plugin add dsh-mistcedar@1.0.2`。若客户端暂时无法解析新版本，可直接使用上面的 Release 附件。
 
 ### 从源码构建
 

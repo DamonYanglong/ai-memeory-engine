@@ -31,6 +31,8 @@ DSH 宿主提供运行时必需的 `@deepseek-ai/dsh-llm`。包管理器无需�
 
 ## 安装和更新
 
+只需安装 [dsh-mistcedar](https://www.npmjs.com/package/dsh-mistcedar)。DSH CLI 用户可在目标配置下运行 `dsh plugin add dsh-mistcedar@1.0.2`。桌面端用户也可使用预构建的发行包。
+
 在 [GitHub Releases](https://github.com/DamonYanglong/mistcedar/releases) 下载 `dsh-mistcedar-<版本>.tgz`，按随附的 `.sha256` 文件核对校验值。解压到固定目录，选择里面的 `package` 文件夹。请勿直接选择仓库根目录或 `plugins/dsh`，这两个目录都缺少可直接运行的客户端构建文件。
 
 从源码构建时在仓库根执行以下命令，之后选择 `dist/dsh-mistcedar`。

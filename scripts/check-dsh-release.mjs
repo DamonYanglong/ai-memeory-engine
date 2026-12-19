@@ -33,7 +33,8 @@ for (const path of expected) {
 }
 const manifest = JSON.parse(files.get('package.json'))
 assert.deepEqual(manifest, source)
-assert.equal(manifest.private, true, 'GitHub Release build should remain private on npm')
+assert.ok(!manifest.private && manifest.publishConfig.access === 'public')
+assert.ok(!manifest.dependencies?.mistcedar, 'The DSH plugin bundles the shared core')
 assert.equal(manifest.main, './index.js')
 assert.equal(manifest.exports['./client'], './client.js')
 assert.equal(manifest.exports['./icon'], './icon.svg')
@@ -63,6 +64,7 @@ emit(repo.replace('/', '__') + '--plugins-dsh.yml', yaml.dump({
   url: manifest.homepage,
   name: repo + '#dsh',
   category: 'memory',
+  icon: `https://raw.githubusercontent.com/${repo}/main/plugins/dsh/icon.png`,
   description: {
     en: 'MistCedar remembers preferences across chats and lets you browse a local Markdown library shared with MCP clients.',
     zh: '雾杉在对话中整理和召回偏好，可与 MCP 客户端共用本地 Markdown 记忆库，并在设置中查看原文。'
