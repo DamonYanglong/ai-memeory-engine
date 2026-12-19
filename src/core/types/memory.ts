@@ -133,6 +133,8 @@ export interface ConflictInfo {
   existing: ConflictSide;
   incoming: ConflictSide;
   detectedAt: string;
+  /** 可选的宿主校验值，用于重新打开会话时核对候选和原文件版本。 */
+  reviewToken?: string;
 }
 
 /** 冲突裁决选项 */

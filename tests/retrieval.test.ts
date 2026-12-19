@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,6 +10,16 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { MemoryLookup } from "../src/core/retrieval/index.js";
 
 const tsx = createRequire(import.meta.url).resolve("tsx/cli");
+
+/** 未启用开发者模式的 Windows 通常不允许创建文件软链，改用同样应拒绝的硬链。 */
+async function fileLink(target: string, dest: string) {
+  try {
+    await symlink(target, dest);
+  } catch (error) {
+    if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+    await link(target, dest);
+  }
+}
 
 describe("MemoryLookup", () => {
   let dir: string;
@@ -71,6 +81,41 @@ describe("MemoryLookup", () => {
     expect((await lookup.search("日程", { includeHistory: true })).results[0].scope).toBe("history");
   });
 
+  it("shared 用中文原句匹配未分类旧库、个人偏好和操作指南，保留实际归属", async () => {
+    const legacy = { filePath: "cases/旧格式.md", summary: "开始前核对", keywords: ["日程", 2024, true] };
+    const guide = { ...current, filePath: "details/指南.md", scope: undefined };
+    await registry([current, legacy, guide]);
+    await writeFile(join(dir, current.filePath), "# 个人偏好");
+    await writeFile(join(dir, legacy.filePath), "# 旧版");
+    await writeFile(join(dir, guide.filePath), "---\nscope: guide\n---\n# 操作指南");
+    const shared = { scope: "shared" } as const;
+    const hits = (await lookup.search("我应该如何处理日程？", shared)).results;
+    expect(hits).toHaveLength(3);
+    expect(hits.map(item => item.scope)).toEqual(["personal", undefined, "guide"]);
+    for (const [file, text] of [[current, "个人偏好"], [legacy, "旧版"], [guide, "操作指南"]] as const) {
+      expect(await lookup.read(file.filePath, "shared")).toContain(text);
+    }
+    expect((await lookup.search("2024", shared)).results[0].filePath).toBe(legacy.filePath);
+  });
+
+  it("shared 拒绝注册表或文件头声明的其他范围、非法值及损坏的文件头", async () => {
+    const blocked = ["history", "project", "environment", "invalid", "shared", null];
+    const rows = blocked.flatMap((scope, i) => [
+      { ...current, filePath: "cases/registry-" + i + ".md", scope },
+      { ...current, filePath: "cases/header-" + i + ".md" },
+    ]);
+    const broken = { ...current, filePath: "cases/broken.md", scope: undefined };
+    await registry([...rows, broken]);
+    for (let i = 0; i < blocked.length; i++) {
+      await writeFile(join(dir, rows[i * 2].filePath), "---\nscope: guide\n---\n正文");
+      await writeFile(join(dir, rows[i * 2 + 1].filePath),
+        "\uFEFF--- \r\nscope: " + blocked[i] + "\r\n--- \r\n正文");
+    }
+    await writeFile(join(dir, broken.filePath), "---\nscope: history\n无结束标记");
+    expect((await lookup.search("日程", { scope: "shared", includeHistory: true })).results).toEqual([]);
+    for (const row of [...rows, broken]) expect(await lookup.read(row.filePath, "shared")).toBeNull();
+  });
+
   it("按相关度排序，限制结果条数并跳过不存在的文件", async () => {
     const many = Array.from({ length: 24 }, (_, i) => ({
       ...current, filePath: "details/" + i + ".md", summary: "日程使用", keywords: ["日程"],
@@ -84,7 +129,7 @@ describe("MemoryLookup", () => {
     expect((await lookup.search("schedule")).results).toHaveLength(1);
   });
 
-  it("只返回三个目录中已注册的普通 Markdown，拒绝非法路径及目录和文件软链", async () => {
+  it("只返回三个目录中已注册的普通 Markdown，拒绝非法路径及目录和文件链接", async () => {
     const paths = [
       "cases/../README.md", "details/嵌套/页.md", "cases/链接.md", "details/页.md",
       "cases/链接.txt", "rules/页.md", "cases/..\\README.md", join(dir, "README.md"),
@@ -93,24 +138,30 @@ describe("MemoryLookup", () => {
     await writeFile(join(dir, "README.md"), "仅作说明");
     await writeFile(join(dir, "cases/链接.txt"), "仅作测试");
     await writeFile(join(dir, "cases/未注册.md"), "未注册");
-    await symlink(join(dir, "README.md"), join(dir, "cases/链接.md"));
+    await fileLink(join(dir, "README.md"), join(dir, "cases/链接.md"));
     await mkdir(join(dir, "rules/嵌套"), { recursive: true });
     await writeFile(join(dir, "rules/页.md"), "其他规则");
     await writeFile(join(dir, "rules/嵌套/页.md"), "嵌套规则");
     await rm(join(dir, "details"), { recursive: true });
-    await symlink(join(dir, "rules"), join(dir, "details"), "dir");
-    for (const key of [...paths, "cases/未注册.md"]) expect(await lookup.read(key)).toBeNull();
+    await symlink(join(dir, "rules"), join(dir, "details"), process.platform === "win32" ? "junction" : "dir");
+    for (const key of [...paths, "cases/未注册.md"]) {
+      expect(await lookup.read(key)).toBeNull();
+      expect(await lookup.read(key, "shared")).toBeNull();
+      expect(await lookup.readLibrary(key)).toBeNull();
+    }
     expect((await lookup.search("日程")).results).toEqual([]);
+    expect((await lookup.browseLibrary()).total).toBe(0);
   });
 
-  it("导览和注册表不跟随软链", async () => {
+  it("导览和注册表不跟随链接", async () => {
     await writeFile(join(dir, current.filePath), "不应注入");
-    await symlink(join(dir, current.filePath), join(dir, "GUIDE.md"));
+    await fileLink(join(dir, current.filePath), join(dir, "GUIDE.md"));
     await writeFile(join(dir, "MEMORY.md"), "旧索引");
     await writeFile(join(dir, "test.yaml"), JSON.stringify({ entries: [current] }));
-    await symlink(join(dir, "test.yaml"), join(dir, ".meta/registry.yaml"));
+    await fileLink(join(dir, "test.yaml"), join(dir, ".meta/registry.yaml"));
     expect(await lookup.guide()).toBe("旧索引");
     expect(await lookup.read(current.filePath)).toBeNull();
+    expect(await lookup.readLibrary(current.filePath)).toBeNull();
   });
 
   it("CLI 输出短导览、旧库全文回退及按需查询结果", async () => {

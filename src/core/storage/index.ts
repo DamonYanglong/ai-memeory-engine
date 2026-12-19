@@ -16,6 +16,7 @@ import type {
   MemoryContent,
   MemoryStats,
   ConflictInfo,
+  ConflictSide,
   QueueItem,
   EngineConfig,
 } from "../types/memory.js";
@@ -71,7 +72,10 @@ export class Storage {
    * 6. 更新索引
    * 7. 更新注册表
    */
-  async store(candidate: CandidateMemory): Promise<StoreResult> {
+  async store(
+    candidate: CandidateMemory,
+    review?: (existing: ConflictSide, incoming: ConflictSide) => Promise<string>,
+  ): Promise<StoreResult> {
     // 1. 置信度检查
     if (candidate.confidence < this.config.minConfidence) {
       return { status: "skipped", reason: "low_confidence" };
@@ -91,6 +95,7 @@ export class Storage {
         candidate,
         prepared.filePath,
         conflict.conflictEntries[0],
+        review,
       );
     }
 

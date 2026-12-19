@@ -1,7 +1,9 @@
 {
   "name": "ai-memory-engine",
   "version": "0.1.0",
-  "description": "通用 AI 记忆引擎 — 纯数据操作 MCP Server，智能由宿主模型承担",
+  "description": "雾杉 · MistCedar，让 DSH 和 MCP 客户端共享本地 Markdown 记忆。",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/DamonYanglong/mistcedar.git" },
   "type": "module",
   "main": "dist/adapters/claude-code/mcp-server.js",
   "bin": {
@@ -14,6 +16,9 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:dsh": "node plugins/dsh/build.mjs",
+    "pack:dsh": "npm run build:dsh && npm pack ./dist/dsh-ai-memory-engine --ignore-scripts --pack-destination ./dist",
+    "release:check": "npm run pack:dsh && node scripts/check-dsh-release.mjs",
     "dev": "tsx src/adapters/claude-code/mcp-server.ts",
     "start": "node dist/adapters/claude-code/mcp-server.js",
     "test": "vitest run",
@@ -29,6 +34,7 @@
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.15.3",
+    "esbuild": "0.27.3",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vitest": "^3.1.2"

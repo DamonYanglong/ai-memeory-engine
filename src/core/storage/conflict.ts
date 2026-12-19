@@ -102,6 +102,7 @@ export class ConflictDetector {
     candidate: CandidateMemory,
     candidatePath: string,
     existingEntry: MemoryEntry,
+    review?: (existing: ConflictSide, incoming: ConflictSide) => Promise<string>,
   ): Promise<StoreResult> {
     const conflictId = randomUUID();
 
@@ -122,6 +123,7 @@ export class ConflictDetector {
       existing,
       incoming,
       detectedAt: new Date().toISOString(),
+      ...(review ? { reviewToken: await review(existing, incoming) } : {}),
     };
 
     // 持久化

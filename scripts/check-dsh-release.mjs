@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import yaml from 'js-yaml'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const dist = join(root, 'dist')
+const source = JSON.parse(readFileSync(join(root, 'plugins/dsh/package.json'), 'utf8'))
+const { name, version } = source
+assert.equal(name, 'dsh-ai-memory-engine')
+assert.match(version, /^\d+\.\d+\.\d+$/)
+const file = `${name}-${version}.tgz`
+const archive = join(dist, file)
+const tag = `dsh-v${version}`
+const repo = 'DamonYanglong/mistcedar'
+const url = `https://github.com/${repo}`
+
+// Check the archive itself. Do not extract its contents into the working tree.
+const expected = [
+  'index.js', 'client.js', 'package.json', 'cordis.patch.yml', 'locale/en.json',
+  'locale/zh.json', 'icon.svg', 'README.md', 'LICENSE', 'NOTICE.txt'
+]
+const list = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split(/\r?\n/)
+assert.deepEqual(list.sort(), expected.map(path => 'package/' + path).sort())
+const files = new Map()
+for (const path of expected) {
+  const packed = execFileSync('tar', ['-xOzf', archive, 'package/' + path], { maxBuffer: 8 * 1024 * 1024 })
+  assert.ok(packed.length && packed.equals(readFileSync(join(dist, name, path))), path)
+  files.set(path, packed.toString('utf8'))
+}
+const manifest = JSON.parse(files.get('package.json'))
+assert.deepEqual(manifest, source)
+assert.equal(manifest.private, true, 'GitHub Release build should remain private on npm')
+assert.equal(manifest.main, './index.js')
+assert.equal(manifest.exports['./client'], './client.js')
+assert.equal(manifest.exports['./icon'], './icon.svg')
+assert.equal(manifest.exports['./locale/*.json'], './locale/*.json')
+assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+assert.equal(yaml.load(files.get('cordis.patch.yml'))[0].insert[0].name, name)
+assert.equal(manifest.homepage, url + '/tree/main/plugins/dsh')
+assert.equal(manifest.engines.dsh, manifest.peerDependencies['@deepseek-ai/dsh-llm'])
+for (const lang of ['en', 'zh']) {
+  const { meta } = JSON.parse(files.get(`locale/${lang}.json`))
+  assert.ok(meta.title.includes('MistCedar') && meta.description.trim())
+}
+const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').replaceAll('\r\n', '\n')
+const [, latest] = changelog.split(/^## /m)
+assert.ok(latest?.startsWith(version + '\n') && latest.includes(file) && latest.includes(manifest.engines.dsh),
+  'Check version, filename and DSH compatibility in CHANGELOG.md')
+
+const hash = createHash('sha256').update(readFileSync(archive)).digest('hex')
+const emit = (path, content) => writeFileSync(join(dist, path), content)
+emit(file + '.sha256', `${hash}  ${file}\n`)
+emit(tag + '.md', latest.slice(version.length).trim() + `\n\nSHA-256\n\n    ${hash}\n`)
+emit(repo.replace('/', '__') + '--plugins-dsh.yml', yaml.dump({
+  url: manifest.homepage,
+  name: repo + '#dsh',
+  category: 'memory',
+  description: {
+    en: 'MistCedar remembers preferences across chats and lets you browse a local Markdown library shared with MCP clients.',
+    zh: '雾杉在对话中整理和召回偏好，可与 MCP 客户端共用本地 Markdown 记忆库，并在设置中查看原文。'
+  },
+  tarball: `${url}/releases/download/${tag}/${file}`
+}, { lineWidth: -1 }))
+console.log(`Verified ${file} (${list.length} files)\nSHA-256 ${hash}\nLocal release notes and catalog entry are in dist/`)

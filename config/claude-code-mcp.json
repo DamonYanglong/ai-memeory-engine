@@ -1,9 +1,9 @@
 {
-  "//": "MCP Server 注册 — 复制到 ~/.claude/settings.json 的 mcpServers 字段",
+  "//": "将 mcpServers 内的服务合并到 ~/.claude.json 的 mcpServers 对象中，替换引擎和记忆库的绝对路径。",
   "mcpServers": {
     "ai-memory-engine": {
       "command": "node",
-      "args": ["/path/to/ai-memory-engine/dist/adapters/claude-code/mcp-server.js"],
+      "args": ["/path/to/mistcedar/dist/adapters/claude-code/mcp-server.js"],
       "env": {
         "MEMORY_DIR": "/path/to/memory"
       }

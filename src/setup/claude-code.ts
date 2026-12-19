@@ -10,7 +10,7 @@
 
 import { readFile, writeFile, copyFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, sep } from "node:path";
 import { homedir } from "node:os";
 import type { SetupConfig, SetupPlan, SetupAction, SetupResult } from "./types.js";
 
@@ -38,6 +38,12 @@ export function buildMcpConfig(config: SetupConfig): Record<string, unknown> {
   };
 }
 
+/** Hook 由 POSIX Shell 执行。保留含空格的路径，避免解释路径中的变量和命令。 */
+function shellPath(dir: string, file = ""): string {
+  const path = join(dir, file).split(sep).join("/");
+  return '"' + path.replace(/["$`\\]/g, "\\$&") + '"';
+}
+
 /**
  * 生成 Hooks 配置（符合真实 settings.json 格式）
  *
@@ -47,8 +53,12 @@ export function buildMcpConfig(config: SetupConfig): Record<string, unknown> {
 export function buildHooksConfig(
   config: SetupConfig,
 ): Record<string, unknown[]> {
-  const context = join(config.engineDir, "dist/bin/context.js");
-  const memSync = join(config.engineDir, "dist/bin/mem-sync.js");
+  const memory = shellPath(config.memoryDir);
+  const context = shellPath(config.engineDir, "dist/bin/context.js");
+  const memSync = shellPath(config.engineDir, "dist/bin/mem-sync.js");
+  const shim = shellPath(config.engineDir, "config/codex-scan-shim.sh");
+  const scan = shellPath(config.engineDir, "dist/bin/scan.js");
+  const extract = shellPath(config.engineDir, "dist/bin/extract-prompt.js");
   return {
     SessionStart: [
       {
@@ -56,7 +66,7 @@ export function buildHooksConfig(
           {
             type: "command",
             // 先同步远端记忆，再读取导览或旧版索引（; 连接保证同步失败不阻断注入）
-            command: `MEMORY_DIR="${config.memoryDir}" node "${memSync}" sync --quiet; MEMORY_DIR="${config.memoryDir}" node "${context}"`,
+            command: `MEMORY_DIR=${memory} node ${memSync} sync --quiet; MEMORY_DIR=${memory} node ${context}`,
           },
         ],
       },
@@ -66,7 +76,7 @@ export function buildHooksConfig(
         hooks: [
           {
             type: "command",
-            command: `USER_PROMPT="$USER_PROMPT" node "${join(config.engineDir, "dist/bin/scan.js")}"`,
+            command: `USER_PROMPT="$(sh ${shim})" node ${scan}`,
           },
         ],
       },
@@ -76,12 +86,12 @@ export function buildHooksConfig(
         hooks: [
           {
             type: "command",
-            command: `MEMORY_DIR="${config.memoryDir}" node "${join(config.engineDir, "dist/bin/extract-prompt.js")}"`,
+            command: `MEMORY_DIR=${memory} node ${extract}`,
           },
           {
             type: "command",
             // 提取写入后推送本机新增记忆到远端（无变更时零网络开销）
-            command: `MEMORY_DIR="${config.memoryDir}" node "${memSync}" push --quiet`,
+            command: `MEMORY_DIR=${memory} node ${memSync} push --quiet`,
           },
         ],
       },
@@ -166,14 +176,17 @@ export function mergeHooksToSettings(
   return { merged, warnings };
 }
 
-/** 检查 hooks 事件数组中是否已包含 ai-memory 相关 command */
+/** 识别新旧安装目录，也兼容用户自定义的引擎目录。 */
 function hasAiMemoryHook(entries: unknown[]): boolean {
   return entries.some((entry) => {
     const e = entry as Record<string, unknown>;
     const hooks = e.hooks as Array<Record<string, unknown>> | undefined;
     return hooks?.some((h) => {
       const cmd = h.command as string | undefined;
-      return cmd?.includes("ai-memory");
+      if (typeof cmd !== "string") return false;
+      const path = cmd.replaceAll("\\", "/");
+      return /\/dist\/bin\/(?:context|mem-sync|scan|extract-prompt)\.js(?=["'\s;]|$)/i.test(path) &&
+        /(?:\b(?:MEMORY_DIR|USER_PROMPT)=|\/(?:mistcedar|ai-memory-engine)\/)/i.test(path);
     });
   });
 }

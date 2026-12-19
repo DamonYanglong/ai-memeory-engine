@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import {
   buildMcpConfig,
@@ -23,8 +23,8 @@ import type { SetupConfig } from "../src/setup/types.js";
 
 const makeConfig = (overrides?: Partial<SetupConfig>): SetupConfig => ({
   tool: "claude-code",
-  memoryDir: "/home/user/memory",
-  engineDir: "/home/user/ai-memory-engine",
+  memoryDir: resolve("/home/user/memory"),
+  engineDir: resolve("/home/user/mistcedar"),
   ...overrides,
 });
 
@@ -35,28 +35,40 @@ describe("buildMcpConfig", () => {
 
     expect(result).toEqual({
       command: "node",
-      args: ["/home/user/ai-memory-engine/dist/adapters/claude-code/mcp-server.js"],
-      env: { MEMORY_DIR: "/home/user/memory" },
+      args: [join(config.engineDir, "dist", "adapters", "claude-code", "mcp-server.js")],
+      env: { MEMORY_DIR: config.memoryDir },
     });
   });
 
   it("路径使用 config 中的绝对路径", () => {
     const config = makeConfig({
-      engineDir: "/opt/engine",
-      memoryDir: "/data/mem",
+      engineDir: resolve("/opt/engine"),
+      memoryDir: resolve("/data/mem"),
     });
     const result = buildMcpConfig(config);
 
     expect((result.args as string[])[0]).toBe(
-      "/opt/engine/dist/adapters/claude-code/mcp-server.js",
+      resolve("/opt/engine/dist/adapters/claude-code/mcp-server.js"),
     );
-    expect((result.env as Record<string, string>).MEMORY_DIR).toBe("/data/mem");
+    expect((result.env as Record<string, string>).MEMORY_DIR).toBe(resolve("/data/mem"));
   });
 });
 
 describe("buildHooksConfig", () => {
+  it("静态示例与向导使用同样的 Hook 结构及输入转换命令", async () => {
+    const config = makeConfig({ engineDir: "/path/to/mistcedar", memoryDir: "/path/to/memory" });
+    const hooks = JSON.parse(await readFile("config/claude-code-hooks.json", "utf8"));
+    const mcp = JSON.parse(await readFile("config/claude-code-mcp.json", "utf8"));
+    expect(hooks.hooks).toEqual(buildHooksConfig(config));
+    const server = mcp.mcpServers["ai-memory-engine"];
+    expect(server.env.MEMORY_DIR).toBe(config.memoryDir);
+    expect(server.args).toEqual([config.engineDir + "/dist/adapters/claude-code/mcp-server.js"]);
+    expect(mcp["//"]).toContain("~/.claude.json");
+  });
+
   it("生成包含 SessionStart/UserPromptSubmit/Stop 的 hooks 格式", () => {
-    const config = makeConfig();
+    const config = makeConfig({ engineDir: resolve("/home/user/my tools/mistcedar") });
+    const engine = config.engineDir.replaceAll("\\", "/");
     const result = buildHooksConfig(config);
 
     expect(result).toHaveProperty("SessionStart");
@@ -68,7 +80,7 @@ describe("buildHooksConfig", () => {
     expect(sessionEntries).toHaveLength(1);
     const sessionHooks = sessionEntries[0].hooks as Array<Record<string, unknown>>;
     expect(sessionHooks[0].type).toBe("command");
-    expect(sessionHooks[0].command).toContain("dist/bin/context.js");
+    expect(sessionHooks[0].command).toContain(`"${engine}/dist/bin/context.js"`);
     expect(sessionHooks[0].command).not.toContain("cat ");
 
     // UserPromptSubmit
@@ -76,8 +88,9 @@ describe("buildHooksConfig", () => {
     expect(upsEntries).toHaveLength(1);
     const upsHooks = upsEntries[0].hooks as Array<Record<string, unknown>>;
     expect(upsHooks[0].type).toBe("command");
-    expect(upsHooks[0].command).toContain("ai-memory-engine/dist/bin/scan.js");
-    expect(upsHooks[0].command).toContain("USER_PROMPT");
+    expect(upsHooks[0].command).toBe(
+      `USER_PROMPT="$(sh "${engine}/config/codex-scan-shim.sh")" node "${engine}/dist/bin/scan.js"`,
+    );
 
     // Stop
     const stopEntries = result.Stop as Array<Record<string, unknown>>;
@@ -98,7 +111,7 @@ describe("buildClaudeMdSnippet / hasMemorySection", () => {
     const config = makeConfig();
     const snippet = buildClaudeMdSnippet(config);
 
-    expect(snippet).toContain("/home/user/memory/MEMORY.md");
+    expect(snippet).toContain(join(config.memoryDir, "MEMORY.md"));
     expect(snippet).toContain("ai-memory-engine");
     expect(snippet).toContain("<!-- ai-memory-engine -->");
   });
@@ -161,6 +174,28 @@ describe("mergeMcpToClaudeJson", () => {
 });
 
 describe("mergeHooksToSettings", () => {
+  it.each(["mistcedar", "custom engine"])("重复安装 %s 不增加条目，也不覆盖已有命令", (name) => {
+    const initial = buildHooksConfig(makeConfig({ engineDir: resolve("/tools", name) }));
+    const first = mergeHooksToSettings({}, initial);
+    const before = JSON.stringify(first.merged);
+    const second = mergeHooksToSettings(first.merged, buildHooksConfig(makeConfig()));
+    expect(second.warnings).toHaveLength(3);
+    expect(JSON.stringify(second.merged)).toBe(before);
+  });
+
+  it("保留旧 Windows 引擎命令，其他程序的同名脚本仍可共存", () => {
+    const existing = { hooks: {
+      UserPromptSubmit: [{ hooks: [{ type: "command", command: 'node "D:\\tools\\mistcedar\\dist\\bin\\scan.js"' }] }],
+      SessionStart: [{ hooks: [{ type: "command", command: 'node "/other/dist/bin/context.js"' }] }],
+    } };
+    const { merged, warnings } = mergeHooksToSettings(existing, buildHooksConfig(makeConfig()));
+    const hooks = merged.hooks as Record<string, unknown[]>;
+    expect(hooks.UserPromptSubmit).toHaveLength(1);
+    expect(hooks.SessionStart).toHaveLength(2);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("UserPromptSubmit");
+  });
+
   it("空配置时创建 hooks 结构（含 SessionStart）", () => {
     const config = makeConfig();
     const { merged, warnings } = mergeHooksToSettings({}, buildHooksConfig(config));
@@ -344,7 +379,7 @@ describe("plan / apply 端到端", () => {
     expect(resultMd).toContain("# 全局规则");
     expect(resultMd).toContain("原有内容");
     expect(hasMemorySection(resultMd)).toBe(true);
-    expect(resultMd).toContain("/home/user/memory/MEMORY.md");
+    expect(resultMd).toContain(join(config.memoryDir, "MEMORY.md"));
 
     // 模拟 Skill 复制
     await mkdir(commandsDir, { recursive: true });

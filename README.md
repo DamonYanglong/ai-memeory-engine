@@ -1,328 +1,95 @@
-# AI Memory Engine
+<p align="center"><img src="plugins/dsh/icon.svg" width="72" alt=""></p>
 
-通用 AI 记忆引擎 — 让 AI 编程助手跨会话记住你的偏好、纠正和经验。
+# 雾杉 · MistCedar
 
-## 工作原理
+**让 AI 助手在新会话里记得你的偏好。** 雾杉把每条记忆保存为本地 Markdown 文件。DeepSeek Harness、Claude Code 和 Codex 可以共用同一个目录，换客户端也能查到原文。
 
-```
-用户对话 ──→ 正则预筛选(Hook) ──→ 候选队列 ──→ 宿主模型精提取 ──→ 记忆库
-                                                                    ↓
-下次对话 ←── 匹配检索 ←────────────────────────────────────────── MEMORY.md
-```
+[DSH 安装与使用](plugins/dsh/README.md) · [Claude Code](docs/claude-code.md) · [Codex](docs/codex-integration.md) · [更新记录](CHANGELOG.md) · [发行包](https://github.com/DamonYanglong/mistcedar/releases)
 
-核心设计：
-- **智能外置** — MCP Server 只做纯数据操作（CRUD、匹配、队列），智能判断交给宿主模型
-- **Delta 原则** — 只存「用户预期 - 模型默认行为」的差异，不存常识
-- **两层提取** — 正则零开销实时捕获 + 会话结束时宿主模型精提取
-- **单文件即真相** — 每条记忆的 Markdown 自带 frontmatter 元数据，索引与注册表可随时重建，天然支持多机 git 同步
+## 在 DSH 中试一次
 
-## 快速开始
+下面是两次独立会话中的示例。第一轮表达习惯，第二轮只问落款。
 
-### 前置条件
+| 会话 | 用户输入 | 结果 |
+| --- | --- | --- |
+| 第一次 | 我习惯把雪枫笺的落款统一写成云帆六号 | 模型判断值得保存，写入一条个人偏好 |
+| 新会话 | 雪枫笺的落款是什么？只回答落款。 | 云帆六号 |
 
-- Node.js >= 18
-- Claude Code CLI
+在 **设置 → 记忆** 搜索“雪枫笺”，展开条目就能检查原文、关键词和来源。设置页只读，AI 在普通对话中整理记忆。用户无需切换到创造模式。
 
-### 安装
+<details>
+<summary>查看实际截图（虚构数据）</summary>
 
-```bash
-git clone <repo-url> && cd ai-memory-engine
-npm install && npm run build
-```
+![在 DSH 设置中搜索雪枫笺并展开一条原则记忆](docs/images/dsh-settings.png)
 
-### 方式一：自动安装（推荐）
+</details>
 
-```bash
-node dist/bin/setup.js
-```
+## 安装
 
-交互式向导会自动配置 MCP Server、Hooks 和 Skill，并备份你的 `settings.json`。
+### DeepSeek Harness Desktop
 
-### 方式二：手动配置
+目前适配 **DSH 0.3.0-rc.4**。使用 DSH 原生插件不需要另启 MCP 服务，也无需单独配置模型密钥。
 
-以下三步将 ai-memory-engine 集成到 Claude Code。
+1. 在 [Releases](https://github.com/DamonYanglong/mistcedar/releases) 找到插件附件 `dsh-ai-memory-engine-<版本>.tgz`，解压到固定目录。尚无公开附件时可按下方步骤从源码构建。
+2. 打开 **插件 → 添加插件**，选择解压后的 `package` 文件夹，安装并启用雾杉。使用本地链接安装时请保留该目录。
+3. 在 **设置 → 记忆** 核对条目数量。如果已有记忆没有显示，先检查[目录选择规则](plugins/dsh/README.md#接入原有记忆库)。新建工作区仍然使用同一份共享库。
 
-#### 1. 准备记忆目录
+### 从源码构建
 
-```bash
-# 创建记忆存储目录（如果还没有的话）
-mkdir -p ~/ai-memory/memory
-```
-
-#### 2. 注册 MCP Server（编辑 ~/.claude.json）
-
-在 `~/.claude.json` 的 `mcpServers` 字段中添加（注意与已有配置合并，不要覆盖）：
-
-```jsonc
-{
-  "mcpServers": {
-    "ai-memory-engine": {
-      "command": "node",
-      "args": ["<引擎目录>/dist/adapters/claude-code/mcp-server.js"],
-      "env": {
-        "MEMORY_DIR": "<记忆目录>"
-      }
-    }
-  }
-}
-```
-
-#### 3. 注册 Hooks（编辑 ~/.claude/settings.json）
-
-在 `~/.claude/settings.json` 的 `hooks` 字段中添加：
-
-```jsonc
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/mem-sync.js\" sync --quiet; MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/context.js\""
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "USER_PROMPT=\"$USER_PROMPT\" node \"<引擎目录>/dist/bin/scan.js\""
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/extract-prompt.js\""
-          },
-          {
-            "type": "command",
-            "command": "MEMORY_DIR=\"<记忆目录>\" node \"<引擎目录>/dist/bin/mem-sync.js\" push --quiet"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-> 将 `<引擎目录>` 替换为 ai-memory-engine 的绝对路径，如 `/Users/you/ai-memory/ai-memory-engine`
->
-> 将 `<记忆目录>` 替换为记忆存储的绝对路径，如 `/Users/you/ai-memory/memory`
->
-> `mem-sync` 钩子在记忆目录未开启 git 同步时自动静默跳过，单机使用不受影响。
-
-**~/.claude.json 示例**（假设用户名为 `you`）：
-
-```jsonc
-{
-  // ... 你的其他配置 ...
-  "mcpServers": {
-    // ... 你的其他 MCP Server ...
-    "ai-memory-engine": {
-      "command": "node",
-      "args": ["/Users/you/ai-memory/ai-memory-engine/dist/adapters/claude-code/mcp-server.js"],
-      "env": {
-        "MEMORY_DIR": "/Users/you/ai-memory/memory"
-      }
-    }
-  }
-}
-```
-
-**~/.claude/settings.json 示例**：
-
-```jsonc
-{
-  // ... 你的其他配置 ...
-  "hooks": {
-    // ... 你的其他 hooks ...
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "USER_PROMPT=\"$USER_PROMPT\" node \"/Users/you/ai-memory/ai-memory-engine/dist/bin/scan.js\""
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "MEMORY_DIR=\"/Users/you/ai-memory/memory\" node \"/Users/you/ai-memory/ai-memory-engine/dist/bin/extract-prompt.js\""
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-#### 4. 安装 Skill（可选）
-
-```bash
-cp <引擎目录>/config/mem-reflect.md ~/.claude/commands/mem-reflect.md
-```
-
-安装后可在 Claude Code 中使用 `/mem-reflect` 手动触发记忆提取。
-
-### 验证安装
-
-重启 Claude Code，然后：
-
-```
-# 检查 MCP Server 是否加载
-> 调用 get_memory_stats 工具
-
-# 测试记忆存储
-> 我以后都用 pnpm，不要用 npm
-# （如果 Hook 正常，会自动检测到偏好信号）
-```
-
-## 多机同步（可选）
-
-通过 multica 等工具在多台机器（本机 + 虚拟机）运行智能体时，每台机器的记忆库默认相互隔离。
-开启 git 同步后，记忆在机器间自动保持一致：
-
-```
-机器 A 会话结束 (Stop Hook)          机器 B 会话开始 (SessionStart Hook)
-  store_memory 写入                    mem-sync sync 拉取远端
-  mem-sync push 推送 ──→ git 仓库 ──→ 优先注入 GUIDE.md，旧库回退 MEMORY.md
-```
-
-### 开启同步
-
-在**每台机器**上执行（remote 指向同一个可互访的私有 git 仓库）：
-
-```bash
-# 第一台机器
-node dist/bin/mem-sync.js init --remote <git-url>
-
-# 其他机器（已有本地记忆也能接入，历史自动合并）
-node dist/bin/mem-sync.js init --remote <git-url>
-```
-
-remote 可以是：公司 GitLab/GitHub 私有仓库，或任意一台机器上的 bare 仓库
-（`git init --bare -b main ~/ai-memory-remote.git`，其他机器用 `ssh://user@host/~/ai-memory-remote.git` 访问）。
-
-开启后 `mem-sync` 钩子自动工作：会话开始拉取、会话结束推送，无需手动操作。
-
-### 为什么不会同步冲突丢数据
-
-- **单文件即真相**：每条记忆的元数据（keywords/类型/置信度）写在文件 frontmatter 里，`MEMORY.md` 和 `registry.yaml` 只是可重建的派生物
-- **union 合并**：聚合文件用 union 合并驱动，两台机器各自新增的条目都保留
-- **冲突自动恢复**：极端冲突时以记忆文件集为准 rebuild 聚合文件，永不丢条目；两台机器学到同一条记忆时自动去重
-- **本机状态隔离**：候选队列按主机名隔离且不入库，不会被另一台机器的会话误提取
-- **写入原子化**：所有文件写入先写临时文件再 rename，同步与 MCP Server 并发写共存
-
-### 手动操作
-
-```bash
-node dist/bin/mem-sync.js sync    # 立即双向同步
-node dist/bin/mem-sync.js pull    # 仅拉取
-node dist/bin/mem-sync.js push    # 仅推送
-```
-
-## 记忆存储结构
-
-```
-memory/
-├── GUIDE.md               # 可选的短导览，只保存稳定入口
-├── MEMORY.md              # 记忆索引（派生物，可从记忆文件重建）
-├── .meta/
-│   ├── registry.yaml      # 结构化元数据注册表（派生物）
-│   ├── pending-conflicts.yaml
-│   └── candidates-queue.<host>.yaml   # 本机候选队列（不入 git）
-├── details/               # 具体细节类记忆
-├── cases/                 # 案例经验类记忆
-└── principles/            # 原则偏好类记忆
-```
-
-每个记忆文件自带 frontmatter（type/scope/summary/keywords/confidence/createdAt），
-是多机同步时的真相源。
-
-## 导览、检索与兼容
-
-将少量长期协作约定与检索入口写在记忆库根目录的 GUIDE.md。没有导览或内容为空时，context.js 会读取原有 MEMORY.md。保留完整索引和三个目录下的单篇 Markdown。纯文本钩子使用 context.js，要求 additionalContext 的客户端使用 context.js --zcode。将命令放在同步步骤之后，并确保同一条命令里设置了 MEMORY_DIR。
+建议使用 Node.js 22 或 24。以下命令在仓库根目录安装依赖并编译引擎。
 
 ~~~sh
-export MEMORY_DIR="$HOME/ai-memory/memory"
-node dist/bin/context.js
-node dist/bin/context.js --zcode
-node dist/bin/context.js --query "文档 复核"
-node dist/bin/context.js --query "旧版" --history
+git clone https://github.com/DamonYanglong/mistcedar.git
+cd mistcedar
+npm ci
+npm run build
 ~~~
 
-检索接口 search_memory 接收 query、可选 limit（1–20）和 includeHistory。read_memory 接收返回的 filePath，限制在注册表和三个目录的顶层 Markdown 文件内，不接受软链。按需读取原文，留意适用范围和被后续纠正的内容。MCP 不可用时可用上面的本地命令，或直接查看索引。
+| 客户端 | 接下来做什么 |
+| --- | --- |
+| DSH | 运行 `npm run pack:dsh`，在插件管理器选择 `dist/dsh-ai-memory-engine`。直接选择源码目录会缺少编译好的客户端 |
+| Claude Code | 运行 `node dist/bin/setup.js`，检查变更计划后安装。只需 MCP 时可[手动配置](docs/claude-code.md#手动注册-mcp) |
+| Codex | 按[接入指南](docs/codex-integration.md)注册本地 MCP 服务。按需配置 Hooks |
 
-scope 与原有 type 分开。personal 为个人偏好，guide 为操作指南，project 为项目知识，environment 为本机环境，history 为历史记录。新写入默认 personal。自动提取时只保存用户明确的跨项目长期偏好。其他类别用于显式整理。保留历史时通过 scope 标记，避免把旧版本当作当前指令。
+## 同一份记忆怎样跨客户端使用
 
-重建时保留未分类旧文件的手工索引。带 scope 的条目按文件头更新分类和摘要。迁移之前备份原文、文件头和注册表，先补全单篇文件的 keywords。不要用删除注册表或执行远端同步的方式进行试验。在独立副本上连续重建两次，确认路径、关键词与原文完整，第二次不再变化。已有客户端需重新构建、重启 MCP 会话，并将旧的全文注入钩子换成 context.js。
+[共享核心](src/core)负责提取候选、检索、写入和冲突处理。不同客户端负责在合适的时间把信息交给模型。
 
-Stop 只提示通过筛选的候选。引擎在本机临时目录记录候选批次摘要，避免同一批在后续轮次重复提示。手动提取仍可以查看原始队列。不要为消除提示而清空其他会话的候选。
+| 接入方式 | 什么时候读取 | 什么时候写入 |
+| --- | --- | --- |
+| [DSH 原生插件](plugins/dsh) | 每轮根据用户输入匹配最多三条摘要，需要时查原文 | 模型从本轮用户原文选取候选，调用 `ame_save` |
+| [MCP 服务](src/adapters/claude-code/mcp-server.ts) | 客户端按需调用 `search_memory`、`read_memory`，可选用 Hooks 加载导览 | 宿主审核后调用 `store_memory`，也可以手动回顾候选 |
 
-## MCP 工具列表
+**共享目录是关键。** DSH 默认使用 `~/ai-memory/memory`，Claude Code 安装向导也建议此路径。手动配置 MCP 时请把 `MEMORY_DIR` 设为同一个绝对路径，否则服务会使用工作目录下的 `memory/`。DSH 不会继承 MCP 子进程的环境变量。
 
-| 工具 | 说明 |
-|------|------|
-| `search_memory` | 按摘要与关键词检索，默认最多 5 条，默认忽略历史 |
-| `read_memory` | 读取已登记的单篇记忆全文，保留修订与来源 |
-| `store_memory` | 存储候选记忆，自动冲突检测 |
-| `resolve_conflict` | 裁决记忆冲突（替换/保留/共存） |
-| `get_memory_stats` | 获取记忆库统计信息 |
-| `list_pending_conflicts` | 列出待裁决冲突 |
-| `scan_message` | 扫描消息并入候选队列 |
-| `get_extract_prompt` | 获取提取 Prompt（供宿主模型执行） |
-| `get_candidate_queue` | 查看候选队列 |
-| `append_candidate` | 手动追加候选项 |
-| `clear_candidate_queue` | 清空候选队列 |
+每条记忆在 `principles/`、`details/` 或 `cases/` 中有独立文件。`MEMORY.md` 是索引，`.meta/registry.yaml` 保存检索信息。可选的 `GUIDE.md` 用于启动时的简短导览。详见[存储、检索与多机同步](docs/claude-code.md)。
 
-## 数据流
+## 隐私与使用边界
 
-```
-┌─ 实时层（每条消息） ──────────────────────────────┐
-│  UserPromptSubmit Hook                            │
-│  → scan.js 正则匹配                               │
-│  → 命中时输出提示，宿主模型调用 scan_message 入队    │
-└───────────────────────────────────────────────────┘
-                        ↓
-┌─ 批量层（会话结束） ──────────────────────────────┐
-│  Stop Hook                                        │
-│  → extract-prompt.js 读取候选队列                   │
-│  → 输出提取 Prompt，宿主模型执行三步提取             │
-│  → 调用 store_memory 写入，处理冲突                 │
-└───────────────────────────────────────────────────┘
-                        ↓
-┌─ 手动层（按需） ─────────────────────────────────┐
-│  /mem-reflect Skill                               │
-│  → 回顾对话，补充自动提取遗漏的记忆                  │
-└───────────────────────────────────────────────────┘
-                        ↓
-┌─ 同步层（多机） ─────────────────────────────────┐
-│  SessionStart Hook → mem-sync sync（拉取）         │
-│  Stop Hook → mem-sync push（推送）                 │
-│  冲突时以记忆文件集为准 rebuild 聚合文件             │
-└───────────────────────────────────────────────────┘
-```
+- 记忆以明文存放。召回内容和工具结果可能进入所选模型的请求与会话记录。请勿输入密钥或凭据。
+- 候选筛选主要针对中文。模型可能跳过候选，确认写入请查看设置页或工具返回值。遇到矛盾时，在原会话中选择保留、替换或共存。
+- DSH 插件的 Git 同步默认关闭。其他客户端可能已配置同步。记忆数据请使用独立的私有仓库，避免多个客户端同时写入或同步。
+- 共享库中的个人偏好可能跨项目生效。把仅适用于某个仓库的约定保留在对应项目中。
 
-## 开发
+## 从 AI Memory Engine 升级
 
-```bash
-npm run build        # 编译 TypeScript
-npm run test         # 运行测试（76 tests）
-npm run typecheck    # 类型检查
-npm run dev          # 开发模式启动 MCP Server
-```
+原有 MCP 服务名和命令 `ai-memory-engine`、DSH 包名 `dsh-ai-memory-engine` 都保持不变。仓库改名无需搬动本地目录或迁移记忆。要更新代码仓库的远端地址，请在引擎源码目录运行下列命令，保留记忆数据仓库的原有远端。
 
-## 许可
+~~~sh
+git remote set-url origin https://github.com/DamonYanglong/mistcedar.git
+~~~
 
-MIT
+使用过 `dsh-ame-demo` 的用户请先停用演示插件。演示库与个人记忆库相互独立。
+
+## 开发与发布
+
+~~~sh
+npm run typecheck
+npm run build
+npm test
+npm run release:check
+~~~
+
+`release:check` 只在本地打包、检查文件并生成校验值和发布材料。详见[发布流程](docs/dsh-release.md)。
+
+[MIT 许可证](LICENSE)

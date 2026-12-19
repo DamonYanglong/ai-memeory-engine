@@ -118,6 +118,32 @@ describe("Storage", () => {
   // ─── 索引更新 ────────────────────────────────
 
   describe("index", () => {
+    it.each([["CRLF", "\r\n"], ["LF", "\n"]])("%s 索引按原分组解析、追加和删除，保留原换行", async (_, eol) => {
+      const index = storage.indexManager;
+      const first = "- 旧偏好 → [详情](principles/old.md)";
+      const note = "- 说明 → [详情](details/note.md)";
+      const tail = ["", "## 项目知识", "- 其他 → [详情](cases/other.md)", ""];
+      const original = ["# 记忆", "", "## 个人偏好", first, "", "### 表达", note, ...tail];
+      await index.writeIndex(original.join(eol));
+
+      const parsed = await index.parseIndex();
+      expect(parsed.lineCount).toBe(original.length);
+      const preferences = parsed.sections.get("个人偏好");
+      expect(preferences?.get("__root__")).toEqual([{ summary: "旧偏好", filePath: "principles/old.md" }]);
+      expect(preferences?.get("表达")).toEqual([{ summary: "说明", filePath: "details/note.md" }]);
+
+      await index.appendEntry({ section: "个人偏好", summary: "新偏好", filePath: "principles/new.md" });
+      await index.appendEntry({ keywords: ["个人偏好", "表达"], summary: "新说明", filePath: "details/new.md" });
+      expect(await index.readIndex()).toBe([
+        "# 记忆", "", "## 个人偏好", first, "- 新偏好 → [详情](principles/new.md)",
+        "", "### 表达", note, "- 新说明 → [详情](details/new.md)", ...tail,
+      ].join(eol));
+
+      await index.removeEntry("principles/new.md");
+      await index.removeEntry("details/new.md");
+      expect(await index.readIndex()).toBe(original.join(eol));
+    });
+
     it("写入后索引应包含摘要和链接", async () => {
       const candidate: CandidateMemory = {
         type: "details",

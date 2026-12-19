@@ -1,58 +1,37 @@
-# Codex 接入指南 — 让 ai-memory-engine 服务 OpenAI Codex
+# 在 Codex 中使用雾杉
 
-> 状态：已实施（2026-09-17 本机落地，命令级验证全过），待 Codex 端首次会话按 §5 验证
-> 结论先行：引擎的「智能外置 + MCP + 单文件存储」设计本就是宿主无关的，`types/memory.ts` 的 `tool` 枚举也已预留 `"codex"`。接入只需三步，**全链路只有一处需要适配**（`scan.js` 的输入通道，见 §4）。
+Codex 可以通过本地 MCP 服务读取和保存记忆。DSH 原生插件与它共用同一个目录即可。下方配置适合手动接入，仓库的安装向导目前面向 Claude Code。
 
-## 1. 背景
+## 注册服务
 
-- Codex CLI ≥ 0.154（2026-02 起）只支持 Responses API（`wire_api = "chat"` 已移除），本机经 LiteLLM 桥（127.0.0.1:4000）接入内网网关的 GLM/DeepSeek 等模型，GPT 系模型走网关直连。此为模型链路，与记忆链路无关，不影响本方案。
-- Codex 的扩展位与 Claude Code 一一对应：`~/.codex/config.toml` 的 `[mcp_servers.*]`（MCP）、`~/.codex/hooks.json`（生命周期钩子，事件名同为 `SessionStart` / `UserPromptSubmit` / `Stop`）、`~/.codex/AGENTS.md`（全局指令）、`~/.codex/prompts/`（自定义命令，等价 Claude 的 commands）。
-- 2026-09-15 的引擎重构（会话 `sess_4034e623`）完成了多宿主抽象：`src/adapters/`（含 `interface.ts`）、`ToolAdapter`、`tool: "claude-code" | "codex" | "opencode"` 字段、`setup/claude-code.ts` 安装向导。本文是该抽象在 Codex 上的落地路径。
+按[构建步骤](../README.md#从源码构建)编译引擎。将以下条目合并到 `~/.codex/config.toml`。如果已有同名服务，更新原条目，保留其余设置。
 
-## 2. 架构对照
-
-| 层 | Claude Code 现状 | Codex 目标 | 迁移成本 |
-|---|---|---|---|
-| MCP Server | `~/.claude.json` → `adapters/claude-code/mcp-server.js` | `config.toml` `[mcp_servers.ai-memory-engine]` | 零改动（标准 MCP over stdio） |
-| SessionStart 钩子 | `mem-sync sync` + `cat MEMORY.md` 注入 | 同命令写入 `hooks.json` | 零改动 |
-| UserPromptSubmit 钩子 | `scan.js` 读 `$USER_PROMPT` 环境变量 | 同命令 + stdin→env shim | **唯一适配点** |
-| Stop 钩子 | `extract-prompt.js` + `mem-sync push` | 同命令写入 `hooks.json` | 零改动（已核：只读 `MEMORY_DIR`，无 Claude transcript 依赖） |
-| 全局指令 | `CLAUDE.md`「查看 ai-memory 记忆库」 | `AGENTS.md` 同句 | 纯文本 |
-| 手动提取命令 | `~/.claude/commands/mem-reflect.md` | `~/.codex/prompts/mem-reflect.md` | 纯文本 |
-
-存储层完全共享：两端指向同一 `MEMORY_DIR`，Codex 写入的记忆 Claude 下次 `sync` 即可见，反之亦然。git 同步（`mem-sync`）沿用现有机制，未开启时自动静默跳过。
-
-## 3. 接入步骤
-
-### 步骤 1：注册 MCP Server
-
-编辑 `~/.codex/config.toml`，追加：
-
-```toml
+~~~toml
 [mcp_servers.ai-memory-engine]
 command = "node"
-args = ["/Users/longfei5/ai-memory/ai-memory-engine/dist/adapters/claude-code/mcp-server.js"]
-env = { MEMORY_DIR = "/Users/longfei5/ai-memory/memory" }
-```
+args = ["/home/you/tools/mistcedar/dist/adapters/claude-code/mcp-server.js"]
 
-说明：
-- 路径名 `adapters/claude-code` 不影响 Codex 使用——该文件说的是标准 MCP（stdio JSON-RPC），客户端无关。后续可在 `src/adapters/codex/` 建薄壳入口统一命名（见 §6）。
-- cc-switch 切换供应商只重写 provider/model 段，`[mcp_servers.*]` 实测保留，不受影响。
+[mcp_servers.ai-memory-engine.env]
+MEMORY_DIR = "/home/you/ai-memory/memory"
+~~~
 
-### 步骤 2：注册 Hooks
+将两个路径替换为本机绝对路径。Windows 可使用 `D:/tools/mistcedar/dist/adapters/claude-code/mcp-server.js` 和 `D:/memory`。服务入口虽然位于 `claude-code` 目录，但使用标准 MCP stdio 协议。图形客户端找不到 Node 时，可把 `command` 改成 Node 可执行文件的绝对路径。
 
-编辑 `~/.codex/hooks.json`。注意该文件可能已有其他条目（本机有 orca 的钩子），**在对应事件数组里追加，不要整体覆盖**：
+开启新会话，先让 Codex 调用 `get_memory_stats`，然后使用 `search_memory` 查找已知关键词。若返回空库，检查 `MEMORY_DIR` 是否指向包含 `.meta/registry.yaml` 的目录。参阅 [Codex MCP 文档](https://developers.openai.com/codex/mcp/) 和[工具清单](claude-code.md)。
 
-```jsonc
+## 可选的会话导览和候选提示
+
+只使用 MCP 时，模型按需调用工具。还希望自动加载导览和检查中文偏好时，可在支持 [Codex Hooks](https://developers.openai.com/codex/hooks/) 的环境中把以下事件合并到 `~/.codex/hooks.json`。示例使用 POSIX Shell 语法，需替换引擎路径和记忆路径。按宿主提示检查并信任你认可的命令。
+
+~~~json
 {
   "hooks": {
-    // ... 已有钩子保持不动 ...
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "MEMORY_DIR=\"/Users/longfei5/ai-memory/memory\" node \"/Users/longfei5/ai-memory/ai-memory-engine/dist/bin/mem-sync.js\" sync --quiet; cat \"/Users/longfei5/ai-memory/memory/MEMORY.md\" 2>/dev/null || echo \"记忆库为空，暂无跨会话记忆。\""
+            "command": "MEMORY_DIR=\"/home/you/ai-memory/memory\" node \"/home/you/tools/mistcedar/dist/bin/context.js\""
           }
         ]
       }
@@ -62,109 +41,23 @@ env = { MEMORY_DIR = "/Users/longfei5/ai-memory/memory" }
         "hooks": [
           {
             "type": "command",
-            "command": "MEMORY_DIR=\"/Users/longfei5/ai-memory/memory\" USER_PROMPT=\"$(/Users/longfei5/ai-memory/ai-memory-engine/config/codex-scan-shim.sh)\" node \"/Users/longfei5/ai-memory/ai-memory-engine/dist/bin/scan.js\""
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "MEMORY_DIR=\"/Users/longfei5/ai-memory/memory\" node \"/Users/longfei5/ai-memory/ai-memory-engine/dist/bin/extract-prompt.js\""
-          },
-          {
-            "type": "command",
-            "command": "MEMORY_DIR=\"/Users/longfei5/ai-memory/memory\" node \"/Users/longfei5/ai-memory/ai-memory-engine/dist/bin/mem-sync.js\" push --quiet"
+            "command": "USER_PROMPT=\"$(sh \"/home/you/tools/mistcedar/config/codex-scan-shim.sh\")\" node \"/home/you/tools/mistcedar/dist/bin/scan.js\""
           }
         ]
       }
     ]
   }
 }
-```
+~~~
 
-**输入通道差异与 shim**：Claude Code 给 `UserPromptSubmit` 钩子进程设 `$USER_PROMPT` 环境变量；Codex 的钩子契约未完全文档化，观察为 stdin JSON。shim 做双通道兼容——优先环境变量，否则读 stdin 解析 JSON（兼容 `prompt` / `user_prompt` / `input` 三种字段名），都拿不到则输出空串（`scan.js` 对空输入安全跳过）。
+- `SessionStart` 加载 `GUIDE.md`。导览不存在或为空时，会把完整 `MEMORY.md` 交给宿主。只想按需检索时可省略该事件。
+- `UserPromptSubmit` 通过[输入转换脚本](../config/codex-scan-shim.sh)读取用户原文，命中时输出候选提示。模型决定是否调用 `scan_message` 入队。仅命中规则不会保存正式记忆。
+- 需要回顾时，可让模型调用 `get_extract_prompt`，核对本轮用户原文后按需使用 `store_memory`。队列按主机区分，注意保留其他会话的候选。
 
-新建 `<引擎目录>/config/codex-scan-shim.sh`：
+原有 `Stop` 钩子若仅打印提取提示，不应据此认定模型已经保存。以工具返回值和新会话检索结果为准。若已用其他客户端同步记忆，不必增加第二套推送钩子。
 
-```bash
-#!/bin/sh
-# 从环境变量或 stdin JSON 提取用户消息，供 scan.js 的 USER_PROMPT 使用。
-# env 优先（Claude Code 通道）；否则读 stdin 解析 JSON（Codex 通道，兼容 prompt/user_prompt/input 字段名）。
-# 2 秒超时保护：stdin 无输入时不挂起，输出空串（scan.js 对空输入安全跳过）。
-if [ -n "$USER_PROMPT" ]; then
-  printf '%s' "$USER_PROMPT"
-  exit 0
-fi
-NODE_BIN=$(command -v node 2>/dev/null || printf '%s' /opt/homebrew/bin/node)
-exec "$NODE_BIN" -e '
-let s = "", done = false;
-const emit = () => {
-  if (done) return;
-  done = true;
-  try {
-    const j = JSON.parse(s);
-    const p = j.prompt ?? j.user_prompt ?? j.input ?? "";
-    process.stdout.write(typeof p === "string" ? p : JSON.stringify(p));
-  } catch { /* 非 JSON 负载，放弃 */ }
-};
-const t = setTimeout(emit, 2000);
-process.stdin.on("data", (d) => (s += d));
-process.stdin.on("end", () => { clearTimeout(t); emit(); });
-'
-```
+## 数据和停用
 
-> 实施说明：原稿此处用 `timeout 2 cat`（依赖 GNU timeout），macOS 默认没有该命令会退化为裸 `cat`，stdin 不关闭时钩子会挂到超时。落地版改为纯 node 实现，超时逻辑内嵌。
+记忆、候选和导览可能进入模型上下文。请使用可信目录，避免写入敏感信息。多机配置见[同步说明](claude-code.md#可选的多机-git-同步)。
 
-```bash
-chmod +x /Users/longfei5/ai-memory/ai-memory-engine/config/codex-scan-shim.sh
-```
-
-### 步骤 3：指令与手动命令
-
-`~/.codex/AGENTS.md` 追加一行（注意清掉 claude-mem 遗留的 `<claude-mem-context>` 占位内容）：
-
-```markdown
-- 个人偏好与开发环境配置：通过 ai-memory-engine 记忆库获取（MCP 工具），会话开始时已自动注入 MEMORY.md
-```
-
-安装手动提取命令（文件在引擎仓库 `config/` 下已有）：
-
-```bash
-mkdir -p ~/.codex/prompts
-cp /Users/longfei5/ai-memory/ai-memory-engine/config/mem-reflect.md ~/.codex/prompts/mem-reflect.md
-```
-
-## 4. 已核对的关键事实
-
-| 事项 | 结论 | 依据 |
-|---|---|---|
-| `extract-prompt.js` 是否依赖 Claude transcript | **否**，只读 `MEMORY_DIR`，Stop 钩子可直接平移 | `src/bin/extract-prompt.ts:17` |
-| `scan.js` 输入 | 仅 `$USER_PROMPT` 环境变量，空值安全 | `src/bin/scan.ts:15` |
-| MCP server 客户端无关性 | 标准 MCP over stdio，Codex 原生支持 | 协议层 |
-| Codex hooks 事件名 | 与 Claude 同名（`SessionStart`/`UserPromptSubmit`/`Stop`），文件结构同构 | 本机 `~/.codex/hooks.json` |
-| hooks 信任机制 | Codex 对 hooks.json 变更有 trusted_hash 校验，**改完后首次启动需在 UI 确认信任** | 本机 config.toml `[hooks.state]` |
-
-## 5. 验证清单
-
-1. 重启 Codex（桌面端或 CLI），新开会话——确认开头出现 MEMORY.md 内容（SessionStart 注入生效；若未注入，核查 hook 信任提示）。
-2. 对话中说「记住：我本地用 Java 17，Maven 3.9」——回合结束后检查 `MEMORY_DIR` 是否新增记忆文件（Stop 钩子 + MCP `store_memory` 链路）。
-3. 输入 `/mem-reflect`——确认手动提取流程可走通（依赖 MCP 工具 `get_extract_prompt` / `store_memory`）。
-4. 回到 Claude Code 新开会话——确认能看到第 2 步写入的记忆（跨端共享 + `mem-sync sync`）。
-5. 在含明显触发词的消息后检查 `scan.js` 是否产出候选（UserPromptSubmit + shim 链路）。
-
-## 6. 后续演进（建议，非本次必做）
-
-- **建 `src/adapters/codex/`**：薄壳入口复用 claude-code 的 server 实现，统一命名，消除配置里的路径违和感。
-- **建 `src/setup/codex.ts`**：仿照 `setup/claude-code.ts` 写 Codex 安装向导（改 `config.toml` + `hooks.json` + `prompts/`），并入 `dist/bin/setup.js` 交互选单。
-- **shim 收编进引擎**：把 `codex-scan-shim.sh` 的逻辑改写为 `src/bin/scan.ts` 的 stdin 降级通道（env 优先、stdin 兜底），Codex/Claude 共用一份 `scan.js`，shim 退役。
-- **记忆条目 `tool` 字段**：Codex 会话写入时置 `"codex"`，便于统计各端产出。
-- 更远的：`ToolAdapter` 枚举里的 `opencode` 等宿主照同一模式扩展，引擎升级为全端记忆层。
-
-## 7. 变更记录
-
-- 2026-09-15：引擎多宿主重构与 Claude Code 钩子落地（会话 `sess_4034e623`）。
-- 2026-09-17：本文创建。基于源码逐文件核对输入依赖；Codex 侧环境（LiteLLM 桥、hooks 信任机制、cc-switch 行为）均为本机实测结论。
-- 2026-09-17：实施落地，命令级验证全过（shim 双通道、scan 触发、SessionStart 注入、MCP 握手 9 工具、orca 既有钩子逐字未动）。与原稿的差异：① `node` 一律用绝对路径 `/opt/homebrew/bin/node`（GUI 宿主 PATH 不可靠）；② Stop 的 extract→push 拆成两个独立 hook 组保证顺序；③ shim 改为纯 node 实现（见 §3 实施说明）。
+停用时移除本服务和相关 Hook 条目，保留其他配置和记忆文件。若只修改 GitHub 仓库名，服务路径与记忆目录均可保持不变。

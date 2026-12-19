@@ -1,5 +1,9 @@
 node_modules/
 dist/
+/memory/
+.env
+.env.*
+!.env.example
 *.tsbuildinfo
 .DS_Store
 .idea/

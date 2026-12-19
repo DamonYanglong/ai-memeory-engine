@@ -1,0 +1,112 @@
+.ame-settings {
+  --ame-text: var(--dsw-alias-label-primary, CanvasText);
+  --ame-muted: var(--dsw-alias-label-secondary, color-mix(in srgb, CanvasText 68%, transparent));
+  --ame-stroke: var(--dsw-alias-settings-card-stroke, color-mix(in srgb, CanvasText 16%, transparent));
+  --ame-line: var(--dsw-alias-border-l2, var(--ame-stroke));
+  --ame-fill: var(--dsw-alias-settings-card-fill, transparent);
+  --ame-hover: var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, currentColor 5%, transparent));
+  --ame-link: var(--dsw-alias-label-link, LinkText);
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--ame-text);
+  font-size: 14px;
+  line-height: 22px;
+  scroll-margin-block-start: 16px;
+}
+.ame-settings *, .ame-settings *::before { box-sizing: border-box }
+.ame-settings h2 { font-size: 18px; font-weight: 500; line-height: 28px; margin: 0 }
+.ame-settings p { margin: 0; color: var(--ame-muted) }
+.ame-settings .ame-description { margin: 4px 0 16px; font-size: 13px }
+.ame-settings .ame-row, .ame-settings .ame-search, .ame-settings .ame-pages,
+.ame-settings .ame-filters, .ame-settings .ame-meta {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.ame-settings .ame-row { gap: 8px; justify-content: space-between }
+.ame-settings button, .ame-settings input {
+  color: inherit; background: transparent; padding: 0; border: 0; font: inherit; min-width: 0;
+}
+.ame-settings button {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center;
+  padding: 4px 8px; border-radius: 8px; font-size: 13px; cursor: pointer;
+}
+.ame-settings button:disabled { opacity: .38; cursor: default }
+.ame-settings button:focus-visible, .ame-settings .ame-search:focus-within, .ame-settings summary:focus-visible {
+  outline: 2px solid var(--ame-link); outline-offset: -2px;
+}
+.ame-settings button:enabled:hover { background-color: var(--ame-hover) }
+.ame-settings .ame-refresh, .ame-settings .ame-search,
+.ame-settings .ame-pages, .ame-settings .ame-filters { color: var(--ame-muted) }
+.ame-settings .ame-search {
+  gap: 8px; padding: 0 12px; height: 36px;
+  background: var(--ame-fill); border: 1px solid var(--ame-stroke); border-radius: 10px;
+}
+.ame-settings .ame-search input { flex: 1; height: 100%; font-size: 13px; outline: none; color: var(--ame-text) }
+.ame-settings input::placeholder { color: var(--ame-muted) }
+.ame-settings .ame-toolbar { flex-wrap: wrap; margin-block: 12px 10px }
+.ame-settings .ame-filters { gap: 4px; flex-wrap: wrap }
+.ame-settings .ame-filters span { font-size: 12px }
+.ame-settings .ame-filters button { white-space: nowrap }
+.ame-settings .ame-filters button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--ame-link) 10%, transparent);
+  color: var(--ame-link); font-weight: 500;
+}
+.ame-settings .ame-pages { font-size: 12px; gap: 4px; margin-left: auto }
+.ame-settings .ame-pages button { padding: 7px }
+.ame-settings .ame-footer { display: flex; padding-top: 10px }
+.ame-settings .ame-left { transform: rotate(90deg) }
+.ame-settings .ame-right { transform: rotate(-90deg) }
+.ame-settings .ame-up { transform: rotate(180deg) }
+.ame-settings .ame-list, .ame-settings .ame-empty {
+  background: var(--ame-fill); border-radius: var(--dsw-radius-xl, 14px);
+  border: 0.5px solid var(--ame-stroke); overflow: hidden;
+}
+.ame-settings .ame-empty {
+  display: flex; flex-direction: column; align-items: center; padding: 36px 16px;
+  gap: 8px; text-align: center; color: var(--ame-muted); font-size: 13px;
+}
+.ame-settings article + article { border-top: 0.5px solid var(--ame-line) }
+.ame-settings .ame-entry {
+  display: flex; width: 100%; gap: 12px; text-align: left; padding: 12px 16px;
+  border-radius: 0; font-size: 14px;
+}
+.ame-settings .ame-entry svg { color: var(--ame-muted); flex-shrink: 0 }
+.ame-settings .ame-info { flex: 1; min-width: 0 }
+.ame-settings .ame-title { display: block; overflow-wrap: anywhere }
+.ame-settings .ame-meta { gap: 10px; margin-top: 3px; font-size: 12px; line-height: 18px; color: var(--ame-muted) }
+.ame-settings .ame-meta > :not(.ame-preview) { flex-shrink: 0 }
+.ame-settings .ame-meta time { margin-left: auto }
+.ame-settings .ame-preview {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding-left: 10px; border-left: 1px solid var(--ame-line);
+}
+.ame-settings .ame-detail {
+  font-size: 13px; padding: 0 16px 14px; overflow-wrap: anywhere; user-select: text;
+}
+.ame-settings .ame-keywords { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px }
+.ame-settings .ame-keywords span {
+  min-width: 0; padding: 1px 8px; background: var(--ame-hover); font-size: 12px; border-radius: 6px;
+}
+.ame-settings details { color: var(--ame-muted); font-size: 12px; margin-top: 10px }
+.ame-settings summary { cursor: pointer; width: fit-content; user-select: none }
+.ame-settings .ame-file { margin-block: 6px }
+.ame-settings pre {
+  font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  border-radius: 8px; background: var(--ame-hover); margin: 0; padding: 10px 12px;
+}
+@container (max-width: 425px) {
+  .ame-settings .ame-filters { gap: 2px }
+  .ame-settings .ame-filters button { gap: 4px; padding-inline: 5px }
+  .ame-settings .ame-entry { gap: 6px; padding: 10px 12px }
+  .ame-settings .ame-detail { padding-inline: 12px }
+}
+@container (max-width: 355px) {
+  .ame-settings .ame-filters { justify-content: space-between; width: 100% }
+  .ame-settings .ame-toolbar { row-gap: 4px }
+}
+@container (max-width: 265px) {
+  .ame-settings .ame-preview { display: none }
+}

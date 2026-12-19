@@ -7,10 +7,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { Storage } from "../src/core/storage/index.js";
 import { Extractor } from "../src/core/extractor/index.js";
 
@@ -72,34 +72,32 @@ describe("Step 6: Claude Code 集成", () => {
   // ─── CLI 脚本编译验证 ─────────────────────────
 
   describe("CLI 脚本", () => {
-    it("scan.js 应在 dist 中存在", () => {
+    function runCli(file: string, userPrompt = "") {
+      return execFileSync(process.execPath, [join(process.cwd(), "dist", "bin", file)], {
+        encoding: "utf-8",
+        env: { ...process.env, MEMORY_DIR: memoryDir, USER_PROMPT: userPrompt },
+      });
+    }
+
+    it("scan.js 应在 dist 中存在", async () => {
       const scanPath = join(process.cwd(), "dist/bin/scan.js");
       // 验证文件编译成功（tsc 已在测试前执行）
-      expect(() => require.resolve(scanPath)).not.toThrow;
+      expect((await stat(scanPath)).isFile()).toBe(true);
     });
 
     it("scan CLI 对无信号消息应静默", () => {
-      const result = execSync(
-        `USER_PROMPT="帮我写个接口" node dist/bin/scan.js`,
-        { encoding: "utf-8", cwd: process.cwd() },
-      );
+      const result = runCli("scan.js", "帮我写个接口");
       expect(result.trim()).toBe("");
     });
 
     it("scan CLI 对纠正消息应输出提示", () => {
-      const result = execSync(
-        `USER_PROMPT="不要用 PageHelper" node dist/bin/scan.js`,
-        { encoding: "utf-8", cwd: process.cwd() },
-      );
+      const result = runCli("scan.js", "不要用 PageHelper");
       expect(result).toContain("[ai-memory]");
       expect(result).toContain("scan_message");
     });
 
     it("extract-prompt CLI 空队列应静默", () => {
-      const result = execSync(
-        `MEMORY_DIR="${memoryDir}" node dist/bin/extract-prompt.js`,
-        { encoding: "utf-8", cwd: process.cwd() },
-      );
+      const result = runCli("extract-prompt.js");
       expect(result.trim()).toBe("");
     });
   });

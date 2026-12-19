@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-AI Memory Engine — 通用 AI 记忆引擎，作为 MCP Server 运行，让 AI 编程助手跨会话记住用户偏好、纠正和经验。
+雾杉 · MistCedar（原 AI Memory Engine）提供两种接入方式。MCP 服务位于 `src/adapters/claude-code`，DSH 原生插件位于 `plugins/dsh`。两者复用 `src/core`，通过同一记忆目录共享用户数据。服务和插件的安装标识保持兼容。
 
 核心设计原则：**智能外置** — MCP Server 只做纯数据操作（CRUD、匹配、队列），智能判断全部交给宿主模型（Claude Code 等）。不调用任何 LLM API。
 
@@ -12,6 +12,7 @@ AI Memory Engine — 通用 AI 记忆引擎，作为 MCP Server 运行，让 AI 
 
 ```bash
 npm run build        # tsc 编译 TypeScript → dist/
+npm run release:check # 打包并检查 DSH 插件，生成本地发版材料
 npm run test         # vitest run（全量）
 npm run test:watch   # vitest watch 模式
 npm run typecheck    # tsc --noEmit 类型检查

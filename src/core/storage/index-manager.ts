@@ -25,6 +25,11 @@ export interface ParsedIndex {
   lineCount: number;
 }
 
+/** 匹配标题和链接时不保留行尾的 \r，写回时沿用原索引的换行格式。 */
+function splitIndex(raw: string) {
+  return { lines: raw.split(/\r?\n/), eol: raw.match(/\r?\n/)?.[0] ?? "\n" };
+}
+
 export class IndexManager {
   private readonly indexPath: string;
 
@@ -55,7 +60,7 @@ export class IndexManager {
   }
 
   private parse(raw: string): ParsedIndex {
-    const lines = raw.split("\n");
+    const { lines } = splitIndex(raw);
     const sections = new Map<string, Map<string, IndexEntry[]>>();
 
     let currentH2 = "";
@@ -175,7 +180,7 @@ export class IndexManager {
     entryLine: string,
     target: { section: string; subsection?: string },
   ): string {
-    const lines = raw.split("\n");
+    const { lines, eol } = splitIndex(raw);
 
     // 查找目标区块位置
     let sectionIdx = -1;
@@ -223,7 +228,7 @@ export class IndexManager {
     while (insertIdx > 0 && !lines[insertIdx - 1].trim()) insertIdx--;
     lines.splice(insertIdx, 0, entryLine);
     if (lines.at(-1)?.trim()) lines.push("");
-    return lines.join("\n");
+    return lines.join(eol);
   }
 
   /** 找到一个标题区块的内容末尾行号（下一个同级或更高级标题之前） */
@@ -244,8 +249,8 @@ export class IndexManager {
   /** 从索引中删除指定文件的条目 */
   async removeEntry(filePath: string): Promise<void> {
     const raw = await this.readIndex();
-    const lines = raw.split("\n");
+    const { lines, eol } = splitIndex(raw);
     const filtered = lines.filter((line) => this.parseLine(line)?.filePath !== filePath);
-    await writeFileAtomic(this.indexPath, filtered.join("\n"));
+    await writeFileAtomic(this.indexPath, filtered.join(eol));
   }
 }
