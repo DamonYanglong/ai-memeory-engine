@@ -102,7 +102,9 @@ export function buildHooksConfig(
 // ─── 配置合并 ──────────────────────────────────
 
 /** CLAUDE.md 记忆提示标记（用于检测是否已注入） */
-const MEMORY_SECTION_MARKER = "<!-- ai-memory-engine -->";
+const MEMORY_SECTION_MARKER = "<!-- mistcedar -->";
+const LEGACY_SECTION_MARKER = "<!-- ai-memory-engine -->";
+const MIGRATION_HINT = "如需迁移，请在雾杉源码仓库根目录运行 node scripts/migrate-mistcedar.mjs --apply";
 
 /**
  * 生成追加到 CLAUDE.md 的记忆提示段落
@@ -110,13 +112,13 @@ const MEMORY_SECTION_MARKER = "<!-- ai-memory-engine -->";
 export function buildClaudeMdSnippet(config: SetupConfig): string {
   return `
 ${MEMORY_SECTION_MARKER}
-## AI 记忆库
+## 雾杉 · MistCedar 记忆库
 
 跨会话记忆索引：${join(config.memoryDir, "MEMORY.md")}
 记忆详情目录：${config.memoryDir}
 
 先查看已注入的 GUIDE.md 导览，按需查阅 MEMORY.md 或调用 search_memory、read_memory。历史仅供追溯，当前用户要求与适用项目约定优先。
-记忆通过 ai-memory-engine MCP Server 管理，使用 store_memory / get_memory_stats 等工具操作。
+记忆通过 mistcedar MCP Server 管理，使用 store_memory / get_memory_stats 等工具操作。
 `;
 }
 
@@ -124,7 +126,7 @@ ${MEMORY_SECTION_MARKER}
  * 检查 CLAUDE.md 内容是否已包含记忆提示
  */
 export function hasMemorySection(content: string): boolean {
-  return content.includes(MEMORY_SECTION_MARKER);
+  return content.includes(MEMORY_SECTION_MARKER) || content.includes(LEGACY_SECTION_MARKER);
 }
 
 /**
@@ -137,13 +139,13 @@ export function mergeMcpToClaudeJson(
   const merged = { ...existing };
   const warnings: string[] = [];
 
-  const mcpServers = (merged.mcpServers ?? {}) as Record<string, unknown>;
-  if (mcpServers["ai-memory-engine"]) {
-    warnings.push(
-      "mcpServers 中已存在 ai-memory-engine，跳过（如需更新请先手动删除）",
-    );
+  const mcpServers = { ...(merged.mcpServers as Record<string, unknown> | undefined) };
+  if (Object.hasOwn(mcpServers, "ai-memory-engine")) {
+    warnings.push(`mcpServers 中已存在旧服务 ai-memory-engine，保留原配置并跳过注册。${MIGRATION_HINT}`);
+  } else if (Object.hasOwn(mcpServers, "mistcedar")) {
+    warnings.push("mcpServers 中已存在 mistcedar，保留原配置并跳过注册。");
   } else {
-    mcpServers["ai-memory-engine"] = mcpEntry;
+    mcpServers.mistcedar = mcpEntry;
   }
   merged.mcpServers = mcpServers;
 
@@ -165,7 +167,7 @@ export function mergeHooksToSettings(
     const existingEntries = (hooks[eventType] ?? []) as unknown[];
     if (hasAiMemoryHook(existingEntries)) {
       warnings.push(
-        `hooks.${eventType} 中已存在 ai-memory 钩子，跳过`,
+        `hooks.${eventType} 中已存在雾杉记忆钩子，跳过`,
       );
     } else {
       hooks[eventType] = [...existingEntries, ...newEntries];
@@ -186,7 +188,7 @@ function hasAiMemoryHook(entries: unknown[]): boolean {
       if (typeof cmd !== "string") return false;
       const path = cmd.replaceAll("\\", "/");
       return /\/dist\/bin\/(?:context|mem-sync|scan|extract-prompt)\.js(?=["'\s;]|$)/i.test(path) &&
-        /(?:\b(?:MEMORY_DIR|USER_PROMPT)=|\/(?:mistcedar|ai-memory-engine)\/)/i.test(path);
+        /(?:\b(?:MEMORY_DIR|USER_PROMPT)=|\/(?:mistcedar|ai-memory-engine|ai-memeory-engine)\/)/i.test(path);
     });
   });
 }
@@ -266,7 +268,7 @@ export async function plan(config: SetupConfig): Promise<SetupPlan> {
     actions.push({
       type: "merge_mcp",
       target: CLAUDE_JSON_PATH,
-      description: "注册 ai-memory-engine 到 ~/.claude.json mcpServers",
+      description: "注册 mistcedar 到 ~/.claude.json mcpServers",
     });
   }
 
@@ -296,7 +298,9 @@ export async function plan(config: SetupConfig): Promise<SetupPlan> {
   if (existsSync(CLAUDE_MD_PATH)) {
     const existingContent = await readFile(CLAUDE_MD_PATH, "utf-8");
     if (hasMemorySection(existingContent)) {
-      warnings.push("CLAUDE.md 中已存在 AI 记忆库提示，跳过");
+      const needsHint = existingContent.includes(LEGACY_SECTION_MARKER) &&
+        !mcpWarnings.some(warning => warning.includes(MIGRATION_HINT));
+      warnings.push("CLAUDE.md 中已存在记忆库提示，跳过。" + (needsHint ? MIGRATION_HINT : ""));
     } else {
       actions.push({
         type: "inject_claude_md",

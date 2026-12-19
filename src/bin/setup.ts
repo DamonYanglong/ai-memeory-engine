@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * AI Memory Engine — 交互式配置向导
+ * 雾杉 · MistCedar — 交互式配置向导
  * @author longfei5
  * @date 2026/3/12
  *
@@ -32,7 +32,7 @@ async function main() {
     // 欢迎
     console.log();
     console.log("╭──────────────────────────────────────────╮");
-    console.log("│  AI Memory Engine — 安装配置向导           │");
+    console.log("│  雾杉 · MistCedar — 安装配置向导         │");
     console.log("╰──────────────────────────────────────────╯");
 
     // 选择工具

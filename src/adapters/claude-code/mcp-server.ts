@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * AI Memory Engine — MCP Server 入口
+ * 雾杉 · MistCedar — MCP Server 入口
  * @author longfei5
  * @date 2026/3/11
  *
@@ -27,7 +27,7 @@ const extractor = new Extractor();
 const lookup = new MemoryLookup(memoryDir);
 
 const server = new McpServer({
-  name: "ai-memory-engine",
+  name: "mistcedar",
   version: "0.1.0",
 });
 

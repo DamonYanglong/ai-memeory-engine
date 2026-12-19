@@ -263,12 +263,12 @@ export class GitSync {
     await this.mergeFileLines(
       join(this.memoryDir, ".gitignore"),
       GITIGNORE_CONTENT,
-      "# --- ai-memory-engine sync ---",
+      "# --- mistcedar sync ---",
     );
     await this.mergeFileLines(
       join(this.memoryDir, ".gitattributes"),
       GITATTRIBUTES_CONTENT,
-      "# --- ai-memory-engine sync ---",
+      "# --- mistcedar sync ---",
     );
   }
 

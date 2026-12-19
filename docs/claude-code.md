@@ -1,6 +1,8 @@
 # 在 Claude Code 中使用雾杉 · MistCedar
 
-Claude Code 通过本地 MCP 服务 `ai-memory-engine` 检索和保存记忆。检索、写文件和检测潜在冲突都在本机完成。是否值得记住、两条内容是否矛盾，由 Claude 结合你的原话判断。
+Claude Code 通过本地 MCP 服务 `mistcedar` 检索和保存记忆。检索、写文件和检测潜在冲突都在本机完成。是否值得记住、两条内容是否矛盾，由 Claude 结合你的原话判断。
+
+已注册旧服务的用户请先按[升级步骤](../README.md#从-ai-memory-engine-升级)迁移配置，避免同一记忆库被重复注册。
 
 只想按需查询或保存时，完成[手动注册 MCP](#手动注册-mcp)即可。希望新会话自动读取导览、对话中提示可能的偏好时，可使用安装向导或另外配置 Hooks。
 
@@ -29,9 +31,9 @@ node dist/bin/setup.js
 
 | 文件 | 变更 |
 | --- | --- |
-| `~/.claude.json` | 向 `mcpServers` 添加 `ai-memory-engine`。已有同名服务时跳过 |
+| `~/.claude.json` | 向 `mcpServers` 添加 `mistcedar`。已有同名服务或旧服务 `ai-memory-engine` 时跳过 |
 | `~/.claude/settings.json` | 追加三个事件的命令。检测到已有的引擎脚本时跳过对应事件，兼容旧版目录和 `mistcedar` |
-| `~/.claude/CLAUDE.md` | 添加记忆目录和查阅提示。已有 `<!-- ai-memory-engine -->` 标记时跳过 |
+| `~/.claude/CLAUDE.md` | 添加记忆目录和查阅提示。已存在新旧版标记时跳过 |
 | `~/.claude/commands/mem-reflect.md` | 复制手动回顾命令。若有同名文件会覆盖 |
 
 向导在写入前为已有的两个 JSON 文件创建带时间戳的同目录备份。自行修改过的 `CLAUDE.md` 和 `mem-reflect.md` 请另行备份。**重新运行向导可能保留旧路径**，移动仓库或切换记忆库后，逐项检查以上文件。
@@ -47,7 +49,7 @@ node dist/bin/setup.js
 ```json
 {
   "mcpServers": {
-    "ai-memory-engine": {
+    "mistcedar": {
       "command": "node",
       "args": ["/home/you/tools/mistcedar/dist/adapters/claude-code/mcp-server.js"],
       "env": {

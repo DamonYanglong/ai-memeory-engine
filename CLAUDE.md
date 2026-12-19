@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-雾杉 · MistCedar（原 AI Memory Engine）提供两种接入方式。MCP 服务位于 `src/adapters/claude-code`，DSH 原生插件位于 `plugins/dsh`。两者复用 `src/core`，通过同一记忆目录共享用户数据。服务和插件的安装标识保持兼容。
+雾杉 · MistCedar（原 AI Memory Engine）提供两种接入方式。MCP 服务位于 `src/adapters/claude-code`，DSH 原生插件位于 `plugins/dsh`。两者复用 `src/core`，通过同一记忆目录共享用户数据。根包、MCP 服务和主命令统一使用 `mistcedar`，DSH 插件包为 `dsh-mistcedar`。
 
 核心设计原则：**智能外置** — MCP Server 只做纯数据操作（CRUD、匹配、队列），智能判断全部交给宿主模型（Claude Code 等）。不调用任何 LLM API。
 

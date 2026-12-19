@@ -1,18 +1,30 @@
 {
-  "name": "ai-memory-engine",
+  "name": "mistcedar",
   "version": "0.1.0",
   "description": "雾杉 · MistCedar，让 DSH 和 MCP 客户端共享本地 Markdown 记忆。",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/DamonYanglong/mistcedar.git" },
   "type": "module",
   "main": "dist/adapters/claude-code/mcp-server.js",
+  "files": [
+    "dist/adapters/**/*.js",
+    "dist/bin/*.js",
+    "dist/core/**/*.js",
+    "dist/setup/*.js",
+    "config/claude-code-*.json",
+    "config/codex-scan-shim.sh",
+    "config/default.yaml",
+    "config/mem-reflect.md",
+    "scripts/migrate-mistcedar.mjs",
+    "scripts/migrate-mcp-config.mjs"
+  ],
   "bin": {
-    "ai-memory-engine": "dist/adapters/claude-code/mcp-server.js",
-    "ai-memory-context": "dist/bin/context.js",
-    "ai-memory-scan": "dist/bin/scan.js",
-    "ai-memory-extract": "dist/bin/extract-prompt.js",
-    "ai-memory-setup": "dist/bin/setup.js",
-    "ai-memory-sync": "dist/bin/mem-sync.js"
+    "mistcedar": "dist/adapters/claude-code/mcp-server.js",
+    "mistcedar-context": "dist/bin/context.js",
+    "mistcedar-scan": "dist/bin/scan.js",
+    "mistcedar-extract": "dist/bin/extract-prompt.js",
+    "mistcedar-setup": "dist/bin/setup.js",
+    "mistcedar-sync": "dist/bin/mem-sync.js"
   },
   "scripts": {
     "build": "tsc",
@@ -21,6 +33,7 @@
     "release:check": "npm run pack:dsh && node scripts/check-dsh-release.mjs",
     "dev": "tsx src/adapters/claude-code/mcp-server.ts",
     "start": "node dist/adapters/claude-code/mcp-server.js",
+    "migrate": "node scripts/migrate-mistcedar.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"

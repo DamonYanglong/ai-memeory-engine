@@ -4,14 +4,16 @@ Codex 可以通过本地 MCP 服务读取和保存记忆。DSH 原生插件与�
 
 ## 注册服务
 
+已有旧服务时，按[升级步骤](../README.md#从-ai-memory-engine-升级)更新表名及其环境变量子表，保留 `args` 和 `MEMORY_DIR` 的绝对路径。
+
 按[构建步骤](../README.md#从源码构建)编译引擎。将以下条目合并到 `~/.codex/config.toml`。如果已有同名服务，更新原条目，保留其余设置。
 
 ~~~toml
-[mcp_servers.ai-memory-engine]
+[mcp_servers.mistcedar]
 command = "node"
 args = ["/home/you/tools/mistcedar/dist/adapters/claude-code/mcp-server.js"]
 
-[mcp_servers.ai-memory-engine.env]
+[mcp_servers.mistcedar.env]
 MEMORY_DIR = "/home/you/ai-memory/memory"
 ~~~
 

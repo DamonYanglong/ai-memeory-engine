@@ -1,6 +1,6 @@
 # 雾杉 · DSH 插件发布指南
 
-雾杉的 GitHub 仓库是 [DamonYanglong/mistcedar](https://github.com/DamonYanglong/mistcedar)。插件源码位于 [plugins/dsh](../plugins/dsh)，DSH 安装包名为 `dsh-mistcedar`。为兼容已有配置补丁，Cordis 条目的 `id` 仍为 `ai-memory-engine`。MCP 服务独立运行，沿用 `ai-memory-engine`。
+雾杉的 GitHub 仓库是 [DamonYanglong/mistcedar](https://github.com/DamonYanglong/mistcedar)。插件源码位于 [plugins/dsh](../plugins/dsh)，DSH 安装包名为 `dsh-mistcedar`。为兼容已有配置补丁，Cordis 条目的 `id` 仍为 `ai-memory-engine`。MCP 服务独立运行，根包、主命令与服务名均为 `mistcedar`。
 
 首次公开分发建议使用 **GitHub Release 附件 + 社区目录投稿**。这种方式可以直接分发编译好的插件，无需注册 npm 包。下面以候选版本 1.0.2 为例，链接在发布后才会生效。
 

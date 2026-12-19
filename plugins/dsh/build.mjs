@@ -33,7 +33,7 @@ for (const input of Object.keys(host.metafile.inputs)) {
   const match = input.replaceAll('\\', '/').match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)
   if (match) packages.add(match[1])
 }
-let notice = 'MistCedar (AI Memory Engine) · MIT\n'
+let notice = 'MistCedar · MIT\n'
 for (const path of [...packages].sort()) {
   const dir = join(root, path)
   const { name, version } = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))

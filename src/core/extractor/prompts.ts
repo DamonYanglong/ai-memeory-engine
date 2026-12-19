@@ -54,7 +54,7 @@ ${reviewCandidates(queueItems)}
 
 ## 第三步　按需保存
 
-仅在工具可用时调用 ai-memory-engine 的 store_memory，使用 scope="personal"，type 可选 principles、details、cases，trigger 可选 preference、user_correction、experience。summary 用一句话说明条件和偏好，detail 保留最少必要依据，keywords 给出检索词，confidence 按证据取 0 到 1。
+仅在工具可用时调用 mistcedar 的 store_memory，使用 scope="personal"，type 可选 principles、details、cases，trigger 可选 preference、user_correction、experience。summary 用一句话说明条件和偏好，detail 保留最少必要依据，keywords 给出检索词，confidence 按证据取 0 到 1。
 有矛盾时列出新旧要求、适用条件和来源，等待用户裁决，不能自行替换或删除。工具缺失、写入失败或冲突未决时保留待处理内容，不宣称写入成功。
 候选队列包含未审核内容，不得调用 clear_candidate_queue 全量清空。没有新增时不写入。`;
 }

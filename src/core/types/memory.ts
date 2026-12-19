@@ -1,5 +1,5 @@
 /**
- * ai-memory-engine 核心类型定义
+ * MistCedar 核心类型定义
  * @author longfei5
  * @date 2026/3/11
  *

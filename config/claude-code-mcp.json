@@ -1,7 +1,7 @@
 {
   "//": "将 mcpServers 内的服务合并到 ~/.claude.json 的 mcpServers 对象中，替换引擎和记忆库的绝对路径。",
   "mcpServers": {
-    "ai-memory-engine": {
+    "mistcedar": {
       "command": "node",
       "args": ["/path/to/mistcedar/dist/adapters/claude-code/mcp-server.js"],
       "env": {

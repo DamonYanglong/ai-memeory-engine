@@ -60,7 +60,7 @@ describe("buildHooksConfig", () => {
     const hooks = JSON.parse(await readFile("config/claude-code-hooks.json", "utf8"));
     const mcp = JSON.parse(await readFile("config/claude-code-mcp.json", "utf8"));
     expect(hooks.hooks).toEqual(buildHooksConfig(config));
-    const server = mcp.mcpServers["ai-memory-engine"];
+    const server = mcp.mcpServers.mistcedar;
     expect(server.env.MEMORY_DIR).toBe(config.memoryDir);
     expect(server.args).toEqual([config.engineDir + "/dist/adapters/claude-code/mcp-server.js"]);
     expect(mcp["//"]).toContain("~/.claude.json");
@@ -112,8 +112,9 @@ describe("buildClaudeMdSnippet / hasMemorySection", () => {
     const snippet = buildClaudeMdSnippet(config);
 
     expect(snippet).toContain(join(config.memoryDir, "MEMORY.md"));
-    expect(snippet).toContain("ai-memory-engine");
-    expect(snippet).toContain("<!-- ai-memory-engine -->");
+    expect(snippet).toContain("mistcedar MCP Server");
+    expect(snippet).toContain("<!-- mistcedar -->");
+    expect(snippet).not.toContain("ai-memory-engine");
   });
 
   it("hasMemorySection 检测已注入的标记", () => {
@@ -121,6 +122,7 @@ describe("buildClaudeMdSnippet / hasMemorySection", () => {
     const snippet = buildClaudeMdSnippet(config);
 
     expect(hasMemorySection(snippet)).toBe(true);
+    expect(hasMemorySection("# 全局规则\n<!-- ai-memory-engine -->\n## AI 记忆库")).toBe(true);
     expect(hasMemorySection("# 普通 CLAUDE.md 内容")).toBe(false);
   });
 });
@@ -131,13 +133,10 @@ describe("mergeMcpToClaudeJson", () => {
     const { merged, warnings } = mergeMcpToClaudeJson({}, buildMcpConfig(config));
 
     expect(warnings).toHaveLength(0);
-    expect(merged.mcpServers).toBeDefined();
-    expect(
-      (merged.mcpServers as Record<string, unknown>)["ai-memory-engine"],
-    ).toBeDefined();
+    expect(merged.mcpServers).toEqual({ mistcedar: buildMcpConfig(config) });
   });
 
-  it("已有 ai-memory MCP 时 warn + skip", () => {
+  it("检测到旧服务时保留全部原配置，提示单独迁移，避免重复注册", () => {
     const existing = {
       mcpServers: {
         "ai-memory-engine": { command: "old" },
@@ -149,15 +148,24 @@ describe("mergeMcpToClaudeJson", () => {
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("mcpServers");
-    // 不覆盖
-    const mcp = (merged.mcpServers as Record<string, Record<string, unknown>>)[
-      "ai-memory-engine"
-    ];
-    expect(mcp.command).toBe("old");
-    // 其他 server 保留
-    expect(
-      (merged.mcpServers as Record<string, unknown>)["other-server"],
-    ).toBeDefined();
+    expect(warnings[0]).toContain("node scripts/migrate-mistcedar.mjs --apply");
+    expect(merged.mcpServers).toEqual({
+      "ai-memory-engine": { command: "old" },
+      "other-server": { command: "other" },
+    });
+  });
+
+  it("保留自定义的 mistcedar，两个名称同时存在时也不自动合并或删除", () => {
+    for (const servers of [
+      { mistcedar: { command: "custom" } },
+      { mistcedar: { command: "custom" }, "ai-memory-engine": { command: "old" } },
+    ]) {
+      const before = JSON.stringify(servers);
+      const { merged, warnings } = mergeMcpToClaudeJson({ mcpServers: servers }, buildMcpConfig(makeConfig()));
+      expect(JSON.stringify(merged.mcpServers)).toBe(before);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("mcpServers");
+    }
   });
 
   it("保留 .claude.json 中的其他字段", () => {
@@ -232,7 +240,7 @@ describe("mergeHooksToSettings", () => {
     expect(hooks.Stop).toHaveLength(1);
   });
 
-  it("已有 ai-memory hooks 时 warn + skip", () => {
+  it.each(["ai-memory-engine", "ai-memeory-engine", "mistcedar"])("保留 %s 目录已有的 hooks", (dir) => {
     const existing = {
       hooks: {
         UserPromptSubmit: [
@@ -240,7 +248,7 @@ describe("mergeHooksToSettings", () => {
             hooks: [
               {
                 type: "command",
-                command: 'node "/path/to/ai-memory-engine/dist/bin/scan.js"',
+                command: `node "/path/to/${dir}/dist/bin/scan.js"`,
               },
             ],
           },
@@ -293,7 +301,7 @@ describe("plan / apply 端到端", () => {
     const parsed = JSON.parse(json);
 
     expect(parsed.existingKey).toBe("value");
-    expect(parsed.mcpServers["ai-memory-engine"]).toBeDefined();
+    expect(parsed.mcpServers.mistcedar).toBeDefined();
   });
 
   it("Hooks 合并后包含 SessionStart", () => {
@@ -362,7 +370,7 @@ describe("plan / apply 端到端", () => {
     // 验证 .claude.json
     const resultClaudeJson = JSON.parse(await readFile(claudeJsonPath, "utf-8"));
     expect(resultClaudeJson.numStartups).toBe(10);
-    expect(resultClaudeJson.mcpServers["ai-memory-engine"].command).toBe("node");
+    expect(resultClaudeJson.mcpServers.mistcedar.command).toBe("node");
     expect(resultClaudeJson.mcpServers.other.command).toBe("x");
     expect(resultClaudeJson.hooks).toBeUndefined();
 
