@@ -1,5 +1,5 @@
 {
-  "name": "dsh-ai-memory-engine",
+  "name": "dsh-mistcedar",
   "version": "1.0.2",
   "private": true,
   "description": "雾杉 · MistCedar，让 DSH 与 MCP 客户端共享本地 Markdown 记忆。在设置中搜索和查看原文，由 AI 在对话中整理和召回。",

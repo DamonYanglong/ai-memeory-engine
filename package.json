@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsc",
     "build:dsh": "node plugins/dsh/build.mjs",
-    "pack:dsh": "npm run build:dsh && npm pack ./dist/dsh-ai-memory-engine --ignore-scripts --pack-destination ./dist",
+    "pack:dsh": "npm run build:dsh && npm pack ./dist/dsh-mistcedar --ignore-scripts --pack-destination ./dist",
     "release:check": "npm run pack:dsh && node scripts/check-dsh-release.mjs",
     "dev": "tsx src/adapters/claude-code/mcp-server.ts",
     "start": "node dist/adapters/claude-code/mcp-server.js",

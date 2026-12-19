@@ -10,7 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
 const source = JSON.parse(readFileSync(join(root, 'plugins/dsh/package.json'), 'utf8'))
 const { name, version } = source
-assert.equal(name, 'dsh-ai-memory-engine')
+assert.equal(name, 'dsh-mistcedar')
 assert.match(version, /^\d+\.\d+\.\d+$/)
 const file = `${name}-${version}.tgz`
 const archive = join(dist, file)
@@ -39,7 +39,11 @@ assert.equal(manifest.exports['./client'], './client.js')
 assert.equal(manifest.exports['./icon'], './icon.svg')
 assert.equal(manifest.exports['./locale/*.json'], './locale/*.json')
 assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
-assert.equal(yaml.load(files.get('cordis.patch.yml'))[0].insert[0].name, name)
+const entry = yaml.load(files.get('cordis.patch.yml'))[0].insert[0]
+assert.equal(entry.name, name)
+assert.equal(entry.id, 'ai-memory-engine', 'Keep the Cordis ID for existing configuration patches')
+assert.ok(files.get('client.js').startsWith('window.__ModuleLoader__.load({ id: ' + JSON.stringify(name) + ','),
+  'The client loader ID must match the DSH package name')
 assert.equal(manifest.homepage, url + '/tree/main/plugins/dsh')
 assert.equal(manifest.engines.dsh, manifest.peerDependencies['@deepseek-ai/dsh-llm'])
 for (const lang of ['en', 'zh']) {

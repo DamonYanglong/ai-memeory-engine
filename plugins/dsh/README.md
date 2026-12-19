@@ -4,7 +4,7 @@
 
 例如，告诉 AI「我习惯把雪枫笺的落款统一写成云帆六号」。保存成功后，在新会话中问「雪枫笺的落款是什么？」即可验证召回。测试时请使用独立的记忆目录，以免将虚构偏好写入日常使用的共享库。
 
-插件适配 DSH Desktop 0.3.0-rc.4。原有的 AI Memory Engine 用户可以继续使用 `dsh-ai-memory-engine` 和原来的记忆库。安装插件不需要额外的 API 密钥。模型会看到命中的摘要和按需读取的原文，请留意下方的数据说明。
+插件包名为 `dsh-mistcedar`，适配 DSH Desktop 0.3.0-rc.4。插件内含共享引擎，可直接使用原有记忆库。已有 MCP 服务名和启动命令保持不变。安装插件不需要额外的 API 密钥。模型会看到命中的摘要和按需读取的原文，请留意下方的数据说明。
 
 DSH 宿主提供运行时必需的 `@deepseek-ai/dsh-llm`。包管理器无需再安装一份，所以将它标为可选的 peer 依赖。请在匹配的 DSH 宿主内加载插件。
 
@@ -21,7 +21,7 @@ DSH 宿主提供运行时必需的 `@deepseek-ai/dsh-llm`。包管理器无需�
 ~~~yaml
 - insert:
     - id: ai-memory-engine
-      name: dsh-ai-memory-engine
+      name: dsh-mistcedar
       config:
         memoryDir: 'D:\memory'
         gitSync: false
@@ -31,16 +31,16 @@ DSH 宿主提供运行时必需的 `@deepseek-ai/dsh-llm`。包管理器无需�
 
 ## 安装和更新
 
-在 [GitHub Releases](https://github.com/DamonYanglong/mistcedar/releases) 下载 `dsh-ai-memory-engine-<版本>.tgz`，按随附的 `.sha256` 文件核对校验值。解压到固定目录，选择里面的 `package` 文件夹。请勿直接选择仓库根目录或 `plugins/dsh`，这两个目录都缺少可直接运行的客户端构建文件。
+在 [GitHub Releases](https://github.com/DamonYanglong/mistcedar/releases) 下载 `dsh-mistcedar-<版本>.tgz`，按随附的 `.sha256` 文件核对校验值。解压到固定目录，选择里面的 `package` 文件夹。请勿直接选择仓库根目录或 `plugins/dsh`，这两个目录都缺少可直接运行的客户端构建文件。
 
-从源码构建时在仓库根执行以下命令，之后选择 `dist/dsh-ai-memory-engine`。
+从源码构建时在仓库根执行以下命令，之后选择 `dist/dsh-mistcedar`。
 
 ~~~sh
 npm ci
 npm run pack:dsh
 ~~~
 
-1. 如果装过 `dsh-ame-demo`，先在插件列表停用它。旧演示数据保留在 `~/.ai-memory-engine/dsh-demo/`，不导入共享库。
+1. 从 `dsh-ai-memory-engine` 切换时，先记录 `memoryDir` 和 `gitSync`，停用旧包，再为新包核对这两项配置。请勿同时启用两个包。如果装过 `dsh-ame-demo`，也请先停用它。旧演示数据保留在 `~/.ai-memory-engine/dsh-demo/`，不导入共享库。
 2. 从 DSH 插件管理器添加本地包，选择解压后含有 package.json 的目录，安装并启用。也可以在创造模式通过 plugin_manager 安装此本地组合包。插件管理器可能将安装目录作为链接，请保留目录。
 3. 打开设置查看分类与总数。若仍显示旧入口，确认旧插件已停用并重新加载客户端。插件无需另启 MCP 服务。
 4. 升级时把新包解压到另一个固定目录，保留原包和自定义配置，更新同名插件后核对版本及记忆数量。回退时可重新选择上一版目录。切换版本不会迁移记忆文件。

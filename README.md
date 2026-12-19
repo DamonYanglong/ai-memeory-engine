@@ -30,7 +30,7 @@
 
 目前适配 **DSH 0.3.0-rc.4**。使用 DSH 原生插件不需要另启 MCP 服务，也无需单独配置模型密钥。
 
-1. 在 [Releases](https://github.com/DamonYanglong/mistcedar/releases) 找到插件附件 `dsh-ai-memory-engine-<版本>.tgz`，解压到固定目录。尚无公开附件时可按下方步骤从源码构建。
+1. 在 [Releases](https://github.com/DamonYanglong/mistcedar/releases) 找到插件附件 `dsh-mistcedar-<版本>.tgz`，解压到固定目录。尚无公开附件时可按下方步骤从源码构建。
 2. 打开 **插件 → 添加插件**，选择解压后的 `package` 文件夹，安装并启用雾杉。使用本地链接安装时请保留该目录。
 3. 在 **设置 → 记忆** 核对条目数量。如果已有记忆没有显示，先检查[目录选择规则](plugins/dsh/README.md#接入原有记忆库)。新建工作区仍然使用同一份共享库。
 
@@ -45,9 +45,11 @@ npm ci
 npm run build
 ~~~
 
+`npm ci` 按 [package-lock.json](package-lock.json) 安装 SDK、解析库和构建工具等依赖。雾杉引擎的代码来自刚克隆的仓库。MCP 客户端运行本机编译的 `dist/adapters/claude-code/mcp-server.js`，DSH 插件在打包时包含同一套核心代码。两种方式都无需从 npm 单独安装雾杉。
+
 | 客户端 | 接下来做什么 |
 | --- | --- |
-| DSH | 运行 `npm run pack:dsh`，在插件管理器选择 `dist/dsh-ai-memory-engine`。直接选择源码目录会缺少编译好的客户端 |
+| DSH | 运行 `npm run pack:dsh`，在插件管理器选择 `dist/dsh-mistcedar`。直接选择源码目录会缺少编译好的客户端 |
 | Claude Code | 运行 `node dist/bin/setup.js`，检查变更计划后安装。只需 MCP 时可[手动配置](docs/claude-code.md#手动注册-mcp) |
 | Codex | 按[接入指南](docs/codex-integration.md)注册本地 MCP 服务。按需配置 Hooks |
 
@@ -73,13 +75,15 @@ npm run build
 
 ## 从 AI Memory Engine 升级
 
-原有 MCP 服务名和命令 `ai-memory-engine`、DSH 包名 `dsh-ai-memory-engine` 都保持不变。仓库改名无需搬动本地目录或迁移记忆。要更新代码仓库的远端地址，请在引擎源码目录运行下列命令，保留记忆数据仓库的原有远端。
+原有 MCP 服务名和命令 `ai-memory-engine` 保持不变。已有用户无需调整启动配置、搬动本地目录或迁移记忆。
+
+DSH 插件包名已改为 `dsh-mistcedar`。如果安装过 `dsh-ai-memory-engine`，请记录自定义配置并停用旧包，再启用雾杉。核对记忆目录和同步设置后，在 **设置 → 记忆** 查看原有条目。使用过 `dsh-ame-demo` 的用户也请先停用演示插件。演示库与个人记忆库相互独立。
+
+如需更新代码仓库的远端地址，请在引擎源码目录运行下列命令，保留记忆数据仓库的原有远端。
 
 ~~~sh
 git remote set-url origin https://github.com/DamonYanglong/mistcedar.git
 ~~~
-
-使用过 `dsh-ame-demo` 的用户请先停用演示插件。演示库与个人记忆库相互独立。
 
 ## 开发与发布
 
